@@ -1,0 +1,758 @@
+:root {
+  --kairo-surface: #ffffff;
+  --kairo-surface-hover: #f1f5f9;
+  --kairo-surface-active: #e0e7ff;
+  --kairo-border: #e2e8f0;
+  --kairo-text: #0f172a;
+  --kairo-text-muted: #64748b;
+  --kairo-primary: #4f46e5;
+  --kairo-primary-hover: #4338ca;
+  --kairo-danger: #ef4444;
+  --kairo-shadow: 0 8px 28px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --kairo-radius: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--kairo-text);
+  background: #f8fafc;
+}
+
+.kairo-app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.kairo-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Hide Excalidraw's default top toolbar, main menu, and footer undo/redo so Kairo's UI leads */
+.kairo-canvas-host .excalidraw .App-toolbar-container,
+.kairo-canvas-host .excalidraw .App-menu_top__left,
+.kairo-canvas-host .excalidraw .footer-center,
+.kairo-canvas-host .excalidraw .undo-redo-buttons,
+.kairo-canvas-host .excalidraw .HelpDialog,
+.kairo-canvas-host .excalidraw .help-icon,
+.kairo-canvas-host .excalidraw .layer-ui__wrapper__top-right {
+  display: none !important;
+}
+
+/* Keep Excalidraw's element properties inspector positioned cleanly on the right */
+.kairo-canvas-host .excalidraw .App-menu__left {
+  position: fixed !important;
+  top: 72px !important;
+  right: 16px !important;
+  left: auto !important;
+  max-height: calc(100vh - 140px) !important;
+  z-index: 15 !important;
+}
+
+/* Custom Kairo Background Grid Overlay */
+.kairo-grid-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Top Bar */
+.kairo-topbar-left {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: 12px;
+  padding: 6px 10px;
+  box-shadow: var(--kairo-shadow);
+}
+
+.kairo-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  user-select: none;
+}
+
+.kairo-board-title {
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--kairo-text);
+  padding: 4px 8px;
+  border-radius: 8px;
+  width: 170px;
+  outline: none;
+}
+
+.kairo-board-title:hover,
+.kairo-board-title:focus {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  color: var(--kairo-text);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.kairo-icon-btn:hover {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-icon-btn.active {
+  background: var(--kairo-surface-active);
+  color: var(--kairo-primary);
+}
+
+.kairo-topbar-right {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: 12px;
+  padding: 6px 10px;
+  box-shadow: var(--kairo-shadow);
+  font-size: 12px;
+  color: var(--kairo-text-muted);
+}
+
+.kairo-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--kairo-border);
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.kairo-pill-btn:hover {
+  background: var(--kairo-surface-hover);
+}
+
+/* Dropdown Menus */
+.kairo-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 260px;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: var(--kairo-shadow);
+  z-index: 60;
+}
+
+.kairo-dropdown-section {
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--kairo-text-muted);
+}
+
+.kairo-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  color: var(--kairo-text);
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.kairo-dropdown-item:hover {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-dropdown-item.danger {
+  color: var(--kairo-danger);
+}
+
+.kairo-dropdown-item-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.kairo-divider {
+  height: 1px;
+  background: var(--kairo-border);
+  margin: 6px 4px;
+}
+
+.kairo-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 8px;
+  flex-wrap: wrap;
+}
+
+.kairo-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.kairo-swatch:hover {
+  transform: scale(1.12);
+}
+
+.kairo-swatch.selected {
+  border-color: var(--kairo-primary);
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
+}
+
+.kairo-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px 8px 8px;
+}
+
+.kairo-segmented.cols-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.kairo-seg-btn {
+  border: 1px solid var(--kairo-border);
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  border-radius: 8px;
+  padding: 5px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kairo-seg-btn.active {
+  background: var(--kairo-surface-active);
+  border-color: var(--kairo-primary);
+  color: var(--kairo-primary);
+}
+
+/* Dockable Floating Toolbar */
+.kairo-toolbar-dock {
+  position: fixed;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kairo-toolbar-dock.pos-left {
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+}
+
+.kairo-toolbar-dock.pos-right {
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+}
+
+.kairo-toolbar-dock.pos-top {
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: row;
+}
+
+.kairo-toolbar-dock.pos-bottom {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: row;
+}
+
+.kairo-toolbar-card {
+  display: flex;
+  gap: 4px;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: var(--kairo-radius);
+  padding: 6px;
+  box-shadow: var(--kairo-shadow);
+}
+
+.kairo-toolbar-dock.pos-left .kairo-toolbar-card,
+.kairo-toolbar-dock.pos-right .kairo-toolbar-card {
+  flex-direction: column;
+}
+
+.kairo-toolbar-dock.pos-top .kairo-toolbar-card,
+.kairo-toolbar-dock.pos-bottom .kairo-toolbar-card {
+  flex-direction: row;
+}
+
+.kairo-tool-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  color: var(--kairo-text);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.kairo-tool-btn:hover {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-tool-btn.active {
+  background: var(--kairo-surface-active);
+  color: var(--kairo-primary);
+}
+
+/* Tool Tooltip with description */
+.kairo-tooltip {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 8px 11px;
+  border-radius: 10px;
+  width: max-content;
+  max-width: 230px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+  z-index: 80;
+  transition: opacity 0.12s ease;
+  text-align: left;
+}
+
+.kairo-tool-btn:hover .kairo-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.kairo-toolbar-dock.pos-left .kairo-tooltip {
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.kairo-toolbar-dock.pos-right .kairo-tooltip {
+  right: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.kairo-toolbar-dock.pos-top .kairo-tooltip {
+  top: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.kairo-toolbar-dock.pos-bottom .kairo-tooltip {
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.kairo-tooltip-title {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.kairo-tooltip-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+/* Floating Submenu beside Toolbar */
+.kairo-submenu {
+  position: absolute;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: var(--kairo-shadow);
+  z-index: 50;
+  min-width: 220px;
+}
+
+.kairo-toolbar-dock.pos-left .kairo-submenu {
+  left: calc(100% + 12px);
+  top: 0;
+}
+
+.kairo-toolbar-dock.pos-right .kairo-submenu {
+  right: calc(100% + 12px);
+  top: 0;
+}
+
+.kairo-toolbar-dock.pos-top .kairo-submenu {
+  top: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.kairo-toolbar-dock.pos-bottom .kairo-submenu {
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.kairo-submenu-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--kairo-text-muted);
+  margin-bottom: 8px;
+  padding: 0 4px;
+}
+
+.kairo-submenu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kairo-submenu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--kairo-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.kairo-submenu-item:hover {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-submenu-item.active {
+  background: var(--kairo-surface-active);
+  color: var(--kairo-primary);
+}
+
+.kairo-submenu-item-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--kairo-text-muted);
+  font-weight: 400;
+}
+
+.kairo-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.kairo-sticker-btn {
+  font-size: 24px;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  padding: 6px;
+  cursor: pointer;
+}
+
+.kairo-sticker-btn:hover {
+  background: var(--kairo-surface-hover);
+  transform: scale(1.1);
+}
+
+/* Templates Modal (inspired by Miro modal in spec) */
+.kairo-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(3px);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.kairo-modal {
+  width: min(940px, 100%);
+  max-height: min(680px, 90vh);
+  background: var(--kairo-surface);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.kairo-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--kairo-border);
+}
+
+.kairo-modal-search {
+  flex: 1;
+  max-width: 420px;
+  padding: 9px 14px;
+  border: 1px solid var(--kairo-border);
+  border-radius: 10px;
+  font-size: 13px;
+  outline: none;
+}
+
+.kairo-modal-search:focus {
+  border-color: var(--kairo-primary);
+}
+
+.kairo-modal-body {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  flex: 1;
+  overflow: hidden;
+}
+
+.kairo-modal-sidebar {
+  border-right: 1px solid var(--kairo-border);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kairo-modal-grid {
+  padding: 18px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  align-content: start;
+}
+
+.kairo-template-card {
+  border: 1px solid var(--kairo-border);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #ffffff;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.kairo-template-card:hover {
+  border-color: var(--kairo-primary);
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.1);
+}
+
+.kairo-template-preview {
+  height: 92px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.kairo-template-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.kairo-btn-primary {
+  flex: 1;
+  border: none;
+  background: var(--kairo-primary);
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kairo-btn-primary:hover {
+  background: var(--kairo-primary-hover);
+}
+
+.kairo-btn-secondary {
+  border: 1px solid var(--kairo-border);
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kairo-btn-secondary:hover {
+  background: var(--kairo-surface-hover);
+}
+
+/* Comments Overlay */
+.kairo-comment-banner {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--kairo-shadow);
+  pointer-events: none;
+}
+
+.kairo-comment-pin {
+  position: fixed;
+  z-index: 30;
+  transform: translate(-50%, -100%);
+}
+
+.kairo-comment-bubble {
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 50% 50% 4px;
+  background: #f59e0b;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.kairo-comment-bubble.resolved {
+  background: #10b981;
+}
+
+.kairo-comment-popover {
+  position: absolute;
+  left: 36px;
+  top: -8px;
+  width: 240px;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: var(--kairo-shadow);
+  z-index: 55;
+}
+
+.kairo-comment-textarea {
+  width: 100%;
+  min-height: 68px;
+  border: 1px solid var(--kairo-border);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+}
+
+.kairo-comment-textarea:focus {
+  border-color: var(--kairo-primary);
+}
+
+/* Toast Notification */
+.kairo-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 95;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--kairo-shadow);
+}
