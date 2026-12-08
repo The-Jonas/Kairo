@@ -112,6 +112,35 @@ export interface TranslationDictionary {
   stickers: {
     title: string;
   };
+  elementBar: {
+    font: string;
+    fontSize: string;
+    textColor: string;
+    strokeColor: string;
+    fillColor: string;
+    transparent: string;
+    alignLeft: string;
+    alignCenter: string;
+    alignRight: string;
+    strokeWidth: string;
+    strokeStyle: string;
+    solid: string;
+    dashed: string;
+    dotted: string;
+    opacity: string;
+    sendToBack: string;
+    sendBackward: string;
+    bringForward: string;
+    bringToFront: string;
+    delete: string;
+    fonts: {
+      sans: string;
+      hand: string;
+      bold: string;
+      mono: string;
+      classic: string;
+    };
+  };
   status: {
     exportedPdf: string;
     exportedPng: string;
@@ -272,6 +301,35 @@ export const translations: Record<Language, TranslationDictionary> = {
     stickers: {
       title: "Escolher sticker",
     },
+    elementBar: {
+      font: "Fonte",
+      fontSize: "Tamanho da fonte",
+      textColor: "Cor do texto",
+      strokeColor: "Cor da borda",
+      fillColor: "Preenchimento",
+      transparent: "Sem fundo",
+      alignLeft: "Alinhar à esquerda",
+      alignCenter: "Centralizar",
+      alignRight: "Alinhar à direita",
+      strokeWidth: "Espessura",
+      strokeStyle: "Estilo da linha",
+      solid: "Sólida",
+      dashed: "Tracejada",
+      dotted: "Pontilhada",
+      opacity: "Opacidade",
+      sendToBack: "Enviar para o fundo",
+      sendBackward: "Recuar camada",
+      bringForward: "Avançar camada",
+      bringToFront: "Trazer para frente",
+      delete: "Excluir elemento",
+      fonts: {
+        sans: "Sans (Limpa)",
+        hand: "Manuscrita",
+        bold: "Destaque (Negrito)",
+        mono: "Mono / Código",
+        classic: "Clássica",
+      },
+    },
     status: {
       exportedPdf: "PDF exportado com sucesso!",
       exportedPng: "PNG exportado com sucesso!",
@@ -429,6 +487,35 @@ export const translations: Record<Language, TranslationDictionary> = {
     },
     stickers: {
       title: "Pick a sticker",
+    },
+    elementBar: {
+      font: "Font",
+      fontSize: "Font size",
+      textColor: "Text color",
+      strokeColor: "Stroke color",
+      fillColor: "Fill color",
+      transparent: "No fill",
+      alignLeft: "Align left",
+      alignCenter: "Align center",
+      alignRight: "Align right",
+      strokeWidth: "Stroke width",
+      strokeStyle: "Stroke style",
+      solid: "Solid",
+      dashed: "Dashed",
+      dotted: "Dotted",
+      opacity: "Opacity",
+      sendToBack: "Send to back",
+      sendBackward: "Send backward",
+      bringForward: "Bring forward",
+      bringToFront: "Bring to front",
+      delete: "Delete element",
+      fonts: {
+        sans: "Sans (Clean)",
+        hand: "Handwritten",
+        bold: "Bold Display",
+        mono: "Mono / Code",
+        classic: "Classic",
+      },
     },
     status: {
       exportedPdf: "PDF exported successfully!",

@@ -36,40 +36,41 @@ body,
   overflow: hidden;
 }
 
+.kairo-bg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
 .kairo-canvas-host {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 1;
+  background: transparent;
 }
 
-/* Hide Excalidraw's default top toolbar, main menu, and footer undo/redo so Kairo's UI leads */
+/* Make Excalidraw's outer container transparent so Kairo's background color + grid stay behind elements & images */
+.kairo-canvas-host .excalidraw,
+.kairo-canvas-host .excalidraw .excalidraw-container {
+  background: transparent !important;
+  --island-bg-color: #ffffff;
+}
+
+/* Hide Excalidraw's default toolbars/panels so Kairo's own UI leads cleanly */
 .kairo-canvas-host .excalidraw .App-toolbar-container,
 .kairo-canvas-host .excalidraw .App-menu_top__left,
+.kairo-canvas-host .excalidraw .App-menu__left,
 .kairo-canvas-host .excalidraw .footer-center,
 .kairo-canvas-host .excalidraw .undo-redo-buttons,
 .kairo-canvas-host .excalidraw .HelpDialog,
 .kairo-canvas-host .excalidraw .help-icon,
 .kairo-canvas-host .excalidraw .layer-ui__wrapper__top-right {
   display: none !important;
-}
-
-/* Keep Excalidraw's element properties inspector positioned cleanly on the right */
-.kairo-canvas-host .excalidraw .App-menu__left {
-  position: fixed !important;
-  top: 72px !important;
-  right: 16px !important;
-  left: auto !important;
-  max-height: calc(100vh - 140px) !important;
-  z-index: 15 !important;
-}
-
-/* Custom Kairo Background Grid Overlay */
-.kairo-grid-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
 }
 
 /* Top Bar */
@@ -373,6 +374,35 @@ body,
 .kairo-tool-btn.active {
   background: var(--kairo-surface-active);
   color: var(--kairo-primary);
+}
+
+.kairo-tool-shortcut {
+  position: absolute;
+  bottom: 3px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--kairo-text-muted);
+  opacity: 0.72;
+  pointer-events: none;
+  user-select: none;
+}
+
+.kairo-tool-btn.active .kairo-tool-shortcut {
+  color: var(--kairo-primary);
+  opacity: 0.95;
+}
+
+.kairo-submenu-kbd {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--kairo-text-muted);
+  background: var(--kairo-surface-hover);
+  border: 1px solid var(--kairo-border);
+  border-radius: 5px;
+  padding: 1px 5px;
 }
 
 /* Tool Tooltip with description */
@@ -755,4 +785,155 @@ body,
   font-size: 13px;
   font-weight: 500;
   box-shadow: var(--kairo-shadow);
+}
+
+/* Floating Context Bar for Selected Elements (Text, Shapes, Stickies, Drawings) */
+.kairo-element-toolbar {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: 13px;
+  padding: 6px 10px;
+  box-shadow: var(--kairo-shadow);
+  max-width: calc(100vw - 420px);
+  flex-wrap: wrap;
+}
+
+.kairo-element-toolbar.below-top-dock {
+  top: 76px;
+}
+
+.kairo-et-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--kairo-border);
+  margin: 0 2px;
+}
+
+.kairo-et-select {
+  height: 30px;
+  border: 1px solid var(--kairo-border);
+  border-radius: 8px;
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 8px;
+  cursor: pointer;
+  outline: none;
+}
+
+.kairo-et-select:hover,
+.kairo-et-select:focus {
+  border-color: var(--kairo-primary);
+}
+
+.kairo-et-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--kairo-border);
+  border-radius: 8px;
+  overflow: hidden;
+  height: 30px;
+}
+
+.kairo-et-stepper button {
+  width: 26px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--kairo-text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kairo-et-stepper button:hover {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-et-stepper span {
+  min-width: 34px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kairo-text);
+}
+
+.kairo-et-color-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--kairo-border);
+  border-radius: 8px;
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kairo-et-color-trigger:hover {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-et-color-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid #94a3b8;
+  display: inline-block;
+}
+
+.kairo-et-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  background: var(--kairo-surface);
+  border: 1px solid var(--kairo-border);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: var(--kairo-shadow);
+  z-index: 65;
+  min-width: 210px;
+}
+
+.kairo-et-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--kairo-text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kairo-et-btn:hover {
+  background: var(--kairo-surface-hover);
+}
+
+.kairo-et-btn.active {
+  background: var(--kairo-surface-active);
+  color: var(--kairo-primary);
+}
+
+.kairo-et-btn.danger:hover {
+  background: #fee2e2;
+  color: var(--kairo-danger);
 }

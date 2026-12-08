@@ -138,17 +138,17 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [onCloseSubmenu]);
 
-  const tools: { id: KairoTool; icon: React.ReactNode }[] = [
-    { id: "select", icon: <MousePointer2 size={19} /> },
-    { id: "insert", icon: <LayoutGrid size={19} /> },
-    { id: "templates", icon: <LayoutTemplate size={19} /> },
-    { id: "sticky", icon: <StickyNote size={19} /> },
-    { id: "text", icon: <Type size={19} /> },
-    { id: "shapes", icon: <Shapes size={19} /> },
-    { id: "draw", icon: <PenTool size={19} /> },
-    { id: "frame", icon: <Frame size={19} /> },
-    { id: "stickers", icon: <Smile size={19} /> },
-    { id: "comment", icon: <MessageSquare size={19} /> },
+  const tools: { id: KairoTool; icon: React.ReactNode; shortcut: string }[] = [
+    { id: "select", icon: <MousePointer2 size={19} />, shortcut: "V" },
+    { id: "insert", icon: <LayoutGrid size={19} />, shortcut: "B" },
+    { id: "templates", icon: <LayoutTemplate size={19} />, shortcut: "G" },
+    { id: "sticky", icon: <StickyNote size={19} />, shortcut: "N" },
+    { id: "text", icon: <Type size={19} />, shortcut: "T" },
+    { id: "shapes", icon: <Shapes size={19} />, shortcut: "S" },
+    { id: "draw", icon: <PenTool size={19} />, shortcut: "P" },
+    { id: "frame", icon: <Frame size={19} />, shortcut: "F" },
+    { id: "stickers", icon: <Smile size={19} />, shortcut: "K" },
+    { id: "comment", icon: <MessageSquare size={19} />, shortcut: "C" },
   ];
 
   const insertBlockItems: {
@@ -167,20 +167,30 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     { type: "slides", icon: <Presentation size={16} />, ...t.insertBlocks.slides },
   ];
 
-  const shapeItems: { id: ShapeSubtool; label: string; icon: React.ReactNode }[] = [
-    { id: "rectangle", label: t.shapes.rectangle, icon: <Square size={16} /> },
-    { id: "ellipse", label: t.shapes.ellipse, icon: <Circle size={16} /> },
-    { id: "diamond", label: t.shapes.diamond, icon: <Diamond size={16} /> },
-    { id: "arrow", label: t.shapes.arrow, icon: <ArrowUpRight size={16} /> },
-    { id: "line", label: t.shapes.line, icon: <Minus size={16} /> },
+  const shapeItems: {
+    id: ShapeSubtool;
+    label: string;
+    icon: React.ReactNode;
+    shortcut: string;
+  }[] = [
+    { id: "rectangle", label: t.shapes.rectangle, icon: <Square size={16} />, shortcut: "R" },
+    { id: "ellipse", label: t.shapes.ellipse, icon: <Circle size={16} />, shortcut: "O" },
+    { id: "diamond", label: t.shapes.diamond, icon: <Diamond size={16} />, shortcut: "D" },
+    { id: "arrow", label: t.shapes.arrow, icon: <ArrowUpRight size={16} />, shortcut: "A" },
+    { id: "line", label: t.shapes.line, icon: <Minus size={16} />, shortcut: "L" },
   ];
 
-  const drawItems: { id: DrawPreset; label: string; icon: React.ReactNode }[] = [
+  const drawItems: {
+    id: DrawPreset;
+    label: string;
+    icon: React.ReactNode;
+    shortcut?: string;
+  }[] = [
     { id: "pencil", label: t.draw.pencil, icon: <Pencil size={16} /> },
-    { id: "pen", label: t.draw.pen, icon: <Pen size={16} /> },
+    { id: "pen", label: t.draw.pen, icon: <Pen size={16} />, shortcut: "P" },
     { id: "crayon", label: t.draw.crayon, icon: <Brush size={16} /> },
     { id: "highlighter", label: t.draw.highlighter, icon: <Highlighter size={16} /> },
-    { id: "eraser", label: t.draw.eraser, icon: <Eraser size={16} /> },
+    { id: "eraser", label: t.draw.eraser, icon: <Eraser size={16} />, shortcut: "E" },
   ];
 
   const frameItems: { option: FramePresetOption; label: string; icon: React.ReactNode }[] = [
@@ -229,7 +239,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               aria-label={meta.name}
             >
               {tool.icon}
-              {renderTooltip(meta.name, meta.desc)}
+              <span className="kairo-tool-shortcut">{tool.shortcut}</span>
+              {renderTooltip(`${meta.name} (${tool.shortcut})`, meta.desc)}
             </button>
           );
         })}
@@ -287,6 +298,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 >
                   {item.icon}
                   <span>{item.label}</span>
+                  <span className="kairo-submenu-kbd">{item.shortcut}</span>
                 </button>
               ))}
             </div>
@@ -306,6 +318,9 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 >
                   {item.icon}
                   <span>{item.label}</span>
+                  {item.shortcut && (
+                    <span className="kairo-submenu-kbd">{item.shortcut}</span>
+                  )}
                 </button>
               ))}
             </div>

@@ -44,6 +44,7 @@ import {
 } from "./components/FloatingToolbar";
 import { TemplatesModal } from "./components/TemplatesModal";
 import { CommentsLayer } from "./components/CommentsLayer";
+import { ElementToolbar } from "./components/ElementToolbar";
 
 function isDarkColor(hex: string): boolean {
   const clean = hex.replace("#", "");
@@ -94,6 +95,8 @@ export const App: React.FC = () => {
     scrollY: number;
     zoom: number;
   }>({ scrollX: 0, scrollY: 0, zoom: 1 });
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [sceneTick, setSceneTick] = useState<number>(0);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -113,6 +116,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     savePreferences(prefs);
   }, [prefs]);
+
+  useEffect(() => {
+    if (!excalidrawAPI) return;
+    if (excalidrawAPI.getAppState().viewBackgroundColor !== "transparent") {
+      excalidrawAPI.updateScene({
+        appState: { viewBackgroundColor: "transparent" },
+      });
+    }
+  }, [excalidrawAPI]);
 
   const scheduleAutosave = useCallback(() => {
     if (!excalidrawAPI) return;
@@ -144,11 +156,6 @@ export const App: React.FC = () => {
 
   const handleBackgroundColorChange = (color: string) => {
     updatePref("backgroundColor", color);
-    if (excalidrawAPI) {
-      excalidrawAPI.updateScene({
-        appState: { viewBackgroundColor: color },
-      });
-    }
   };
 
   const applyDrawPreset = useCallback(
@@ -260,18 +267,104 @@ export const App: React.FC = () => {
     setOpenSubmenu(null);
   };
 
-  const handleSelectShape = (shape: ShapeSubtool) => {
-    setActiveShape(shape);
-    setActiveTool("shapes");
-    setOpenSubmenu(null);
-    excalidrawAPI?.setActiveTool({ type: shape });
-  };
+  const handleSelectShape = useCallback(
+    (shape: ShapeSubtool) => {
+      setActiveShape(shape);
+      setActiveTool("shapes");
+      setOpenSubmenu(null);
+      excalidrawAPI?.setActiveTool({ type: shape });
+    },
+    [excalidrawAPI]
+  );
 
-  const handleSelectDrawPreset = (preset: DrawPreset) => {
-    setDrawPreset(preset);
-    setActiveTool("draw");
-    applyDrawPreset(preset, drawColor, drawStrokeWidth);
-  };
+  const handleSelectDrawPreset = useCallback(
+    (preset: DrawPreset) => {
+      setDrawPreset(preset);
+      setActiveTool("draw");
+      applyDrawPreset(preset, drawColor, drawStrokeWidth);
+    },
+    [applyDrawPreset, drawColor, drawStrokeWidth]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      switch (key) {
+        case "v":
+          handleSelectTool("select");
+          break;
+        case "b":
+          e.preventDefault();
+          handleSelectTool("insert");
+          break;
+        case "g":
+          e.preventDefault();
+          handleSelectTool("templates");
+          break;
+        case "n":
+          e.preventDefault();
+          handleSelectTool("sticky");
+          break;
+        case "t":
+          handleSelectTool("text");
+          break;
+        case "s":
+          e.preventDefault();
+          handleSelectTool("shapes");
+          break;
+        case "r":
+          handleSelectShape("rectangle");
+          break;
+        case "o":
+          handleSelectShape("ellipse");
+          break;
+        case "d":
+          handleSelectShape("diamond");
+          break;
+        case "a":
+          handleSelectShape("arrow");
+          break;
+        case "l":
+          handleSelectShape("line");
+          break;
+        case "p":
+          setOpenSubmenu(null);
+          handleSelectDrawPreset(drawPreset === "eraser" ? "pen" : drawPreset);
+          break;
+        case "e":
+          setOpenSubmenu(null);
+          handleSelectDrawPreset("eraser");
+          break;
+        case "f":
+          e.preventDefault();
+          handleSelectTool("frame");
+          break;
+        case "k":
+          e.preventDefault();
+          handleSelectTool("stickers");
+          break;
+        case "c":
+          e.preventDefault();
+          handleSelectTool("comment");
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleSelectTool, handleSelectShape, handleSelectDrawPreset, drawPreset]);
 
   const handleChangeDrawColor = (color: string) => {
     setDrawColor(color);
@@ -372,7 +465,7 @@ export const App: React.FC = () => {
     if (!window.confirm(t.menu.newBoardConfirm)) return;
     excalidrawAPI.resetScene();
     excalidrawAPI.updateScene({
-      appState: { viewBackgroundColor: prefs.backgroundColor },
+      appState: { viewBackgroundColor: "transparent" },
     });
     setBoardName(t.untitledBoard);
     setComments([]);
@@ -420,7 +513,7 @@ export const App: React.FC = () => {
         elements: board.scene.elements as never,
         appState: {
           ...(board.scene.appState || {}),
-          viewBackgroundColor: board.backgroundColor,
+          viewBackgroundColor: "transparent",
         } as never,
       });
       showToast(t.status.loadedKairo);
@@ -482,6 +575,22 @@ export const App: React.FC = () => {
         };
       });
 
+      const nextSelected = Object.keys(appState.selectedElementIds || {}).filter(
+        (id) => appState.selectedElementIds[id]
+      );
+      setSelectedIds((prev) => {
+        if (
+          prev.length === nextSelected.length &&
+          prev.every((id, i) => id === nextSelected[i])
+        ) {
+          return prev;
+        }
+        return nextSelected;
+      });
+      if (nextSelected.length > 0) {
+        setSceneTick((n) => n + 1);
+      }
+
       scheduleAutosave();
     },
     [scheduleAutosave]
@@ -517,7 +626,7 @@ export const App: React.FC = () => {
         elements: savedBoard.scene.elements as never,
         appState: {
           ...(savedBoard.scene.appState || {}),
-          viewBackgroundColor: prefs.backgroundColor,
+          viewBackgroundColor: "transparent",
         },
         files: (savedBoard.scene.files || {}) as never,
       };
@@ -525,7 +634,7 @@ export const App: React.FC = () => {
     return {
       elements: [],
       appState: {
-        viewBackgroundColor: prefs.backgroundColor,
+        viewBackgroundColor: "transparent",
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -533,6 +642,14 @@ export const App: React.FC = () => {
 
   return (
     <div className="kairo-app">
+      <div
+        className="kairo-bg-layer"
+        style={{
+          backgroundColor: prefs.backgroundColor,
+          ...(gridStyleCss || {}),
+        }}
+      />
+
       <div className="kairo-canvas-host">
         <Excalidraw
           excalidrawAPI={(api) => setExcalidrawAPI(api)}
@@ -553,7 +670,13 @@ export const App: React.FC = () => {
         />
       </div>
 
-      {gridStyleCss && <div className="kairo-grid-overlay" style={gridStyleCss} />}
+      <ElementToolbar
+        t={t}
+        api={excalidrawAPI}
+        selectedIds={selectedIds}
+        toolbarAtTop={prefs.toolbarPosition === "top"}
+        sceneTick={sceneTick}
+      />
 
       <TopBar
         t={t}
