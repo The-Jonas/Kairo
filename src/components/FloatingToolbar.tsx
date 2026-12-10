@@ -1,12 +1,12 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   MousePointer2,
+  Hand,
   LayoutGrid,
   LayoutTemplate,
   StickyNote,
   Type,
   Shapes,
-  PenTool,
   Frame,
   Smile,
   MessageSquare,
@@ -17,11 +17,10 @@ import {
   Diamond,
   ArrowUpRight,
   Minus,
-  Pencil,
-  Pen,
   Highlighter,
   Eraser,
-  Brush,
+  Lasso,
+  Check,
   Columns3,
   Table2,
   GitCommitHorizontal,
@@ -33,9 +32,15 @@ import {
   Monitor,
   File,
   Maximize2,
+  AppWindow,
+  GitBranch,
+  Network,
+  MessageCircleHeart,
 } from "lucide-react";
 import type {
   DrawPreset,
+  DrawSlot,
+  DrawSlotsConfig,
   KairoTool,
   ShapeSubtool,
   ToolbarPosition,
@@ -52,21 +57,26 @@ export interface FramePresetOption {
 interface FloatingToolbarProps {
   t: TranslationDictionary;
   position: ToolbarPosition;
+  toolbarScale: number;
   activeTool: KairoTool;
   openSubmenu: KairoTool | null;
   showToolDescriptions: boolean;
   activeShape: ShapeSubtool;
   drawPreset: DrawPreset;
-  drawColor: string;
-  drawStrokeWidth: number;
+  drawSlots: DrawSlotsConfig;
+  activeSlotIndex: Record<"pen" | "highlighter" | "smart", 0 | 1 | 2>;
   onSelectTool: (tool: KairoTool) => void;
   onCloseSubmenu: () => void;
   onInsertBlock: (block: BlockType) => void;
   onInsertSticky: (color: string) => void;
   onSelectShape: (shape: ShapeSubtool) => void;
   onSelectDrawPreset: (preset: DrawPreset) => void;
-  onChangeDrawColor: (color: string) => void;
-  onChangeDrawStrokeWidth: (width: number) => void;
+  onSelectDrawSlot: (kind: "pen" | "highlighter" | "smart", index: 0 | 1 | 2) => void;
+  onUpdateDrawSlot: (
+    kind: "pen" | "highlighter" | "smart",
+    index: 0 | 1 | 2,
+    patch: Partial<DrawSlot>
+  ) => void;
   onSelectFramePreset: (preset: FramePresetOption) => void;
   onInsertSticker: (emoji: string) => void;
   onUndo: () => void;
@@ -84,17 +94,61 @@ const STICKY_COLORS = [
   "#e2e8f0",
 ];
 
-const DRAW_COLORS = [
-  "#0f172a",
-  "#475569",
-  "#dc2626",
-  "#ea580c",
-  "#eab308",
-  "#16a34a",
-  "#2563eb",
-  "#7c3aed",
-  "#db2777",
+const MIRO_PALETTE = [
+  "#fef9c3", "#fde047", "#a16207", "#ffffff", "#fed7aa",
+  "#fb923c", "#9a3412", "#e2e8f0", "#fecaca", "#f87171",
+  "#b91c1c", "#94a3b8", "#bbf7d0", "#22c55e", "#15803d",
+  "#475569", "#bfdbfe", "#60a5fa", "#2563eb", "#0f172a",
+  "#e0e7ff", "#818cf8", "#6d28d9", "#f472b6", "#db2777",
 ];
+
+const PenTipIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M19.5 11.5 13 18l-8 2.5L7.5 12.5 14 6" />
+    <path d="M7.5 12.5 13 18" />
+    <path d="M5 20.5 8.5 17" />
+  </svg>
+);
+
+const SmartDrawingIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    {/* Partial circle/arc top-left */}
+    <path d="M12.5 7.5A5.5 5.5 0 1 0 7.5 15" />
+    {/* Clean rounded square bottom-right */}
+    <rect x="10" y="10.5" width="9.5" height="9.5" rx="2" />
+    {/* Tiny sparkle top-right */}
+    <path d="M18.5 3.5v4" />
+    <path d="M16.5 5.5h4" />
+  </svg>
+);
+
+const PrecisionEraserIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+    <path d="M5 11l9 9" />
+    <circle cx="17" cy="20" r="1" fill="currentColor" stroke="none" />
+    <circle cx="20" cy="17" r="1" fill="currentColor" stroke="none" />
+    <circle cx="21" cy="21" r="1" fill="currentColor" stroke="none" />
+  </svg>
+);
 
 const STICKERS = [
   "🚀", "🔥", "💡", "✅", "⭐",
@@ -106,46 +160,72 @@ const STICKERS = [
 export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   t,
   position,
+  toolbarScale,
   activeTool,
   openSubmenu,
   showToolDescriptions,
   activeShape,
   drawPreset,
-  drawColor,
-  drawStrokeWidth,
+  drawSlots,
+  activeSlotIndex,
   onSelectTool,
   onCloseSubmenu,
   onInsertBlock,
   onInsertSticky,
   onSelectShape,
   onSelectDrawPreset,
-  onChangeDrawColor,
-  onChangeDrawStrokeWidth,
+  onSelectDrawSlot,
+  onUpdateDrawSlot,
   onSelectFramePreset,
   onInsertSticker,
   onUndo,
   onRedo,
 }) => {
   const dockRef = useRef<HTMLDivElement>(null);
+  const [editingSlot, setEditingSlot] = useState<0 | 1 | 2 | null>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
         onCloseSubmenu();
+        setEditingSlot(null);
       }
     };
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [onCloseSubmenu]);
 
+  useEffect(() => {
+    setEditingSlot(null);
+  }, [drawPreset, activeTool]);
+
+  const activeDrawIcon = (() => {
+    switch (drawPreset) {
+      case "highlighter":
+        return <Highlighter size={19} />;
+      case "smart":
+        return <SmartDrawingIcon size={19} />;
+      case "eraser":
+        return <Eraser size={19} />;
+      case "precisionEraser":
+        return <PrecisionEraserIcon size={19} />;
+      case "lasso":
+        return <Lasso size={19} />;
+      case "pen":
+      default:
+        return <PenTipIcon size={19} />;
+    }
+  })();
+
   const tools: { id: KairoTool; icon: React.ReactNode; shortcut: string }[] = [
     { id: "select", icon: <MousePointer2 size={19} />, shortcut: "V" },
+    { id: "hand", icon: <Hand size={19} />, shortcut: "H" },
     { id: "insert", icon: <LayoutGrid size={19} />, shortcut: "B" },
     { id: "templates", icon: <LayoutTemplate size={19} />, shortcut: "G" },
     { id: "sticky", icon: <StickyNote size={19} />, shortcut: "N" },
     { id: "text", icon: <Type size={19} />, shortcut: "T" },
     { id: "shapes", icon: <Shapes size={19} />, shortcut: "S" },
-    { id: "draw", icon: <PenTool size={19} />, shortcut: "P" },
+    { id: "draw", icon: activeDrawIcon, shortcut: "P" },
     { id: "frame", icon: <Frame size={19} />, shortcut: "F" },
     { id: "stickers", icon: <Smile size={19} />, shortcut: "K" },
     { id: "comment", icon: <MessageSquare size={19} />, shortcut: "C" },
@@ -163,6 +243,10 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     { type: "kanban", icon: <Columns3 size={16} />, ...t.insertBlocks.kanban },
     { type: "matrix", icon: <Grid2x2 size={16} />, ...t.insertBlocks.matrix },
     { type: "prototype", icon: <Smartphone size={16} />, ...t.insertBlocks.prototype },
+    { type: "webWireframe", icon: <AppWindow size={16} />, ...t.insertBlocks.webWireframe },
+    { type: "screenFlow", icon: <GitBranch size={16} />, ...t.insertBlocks.screenFlow },
+    { type: "mindmap", icon: <Network size={16} />, ...t.insertBlocks.mindmap },
+    { type: "retrospective", icon: <MessageCircleHeart size={16} />, ...t.insertBlocks.retrospective },
     { type: "document", icon: <FileText size={16} />, ...t.insertBlocks.document },
     { type: "slides", icon: <Presentation size={16} />, ...t.insertBlocks.slides },
   ];
@@ -183,15 +267,46 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const drawItems: {
     id: DrawPreset;
     label: string;
+    desc: string;
     icon: React.ReactNode;
-    shortcut?: string;
   }[] = [
-    { id: "pencil", label: t.draw.pencil, icon: <Pencil size={16} /> },
-    { id: "pen", label: t.draw.pen, icon: <Pen size={16} />, shortcut: "P" },
-    { id: "crayon", label: t.draw.crayon, icon: <Brush size={16} /> },
-    { id: "highlighter", label: t.draw.highlighter, icon: <Highlighter size={16} /> },
-    { id: "eraser", label: t.draw.eraser, icon: <Eraser size={16} />, shortcut: "E" },
+    { id: "pen", label: t.draw.pen, desc: t.draw.presetHint, icon: <PenTipIcon size={18} /> },
+    {
+      id: "highlighter",
+      label: t.draw.highlighter,
+      desc: t.draw.presetHint,
+      icon: <Highlighter size={18} />,
+    },
+    {
+      id: "smart",
+      label: t.draw.smart,
+      desc: t.draw.smartDesc,
+      icon: <SmartDrawingIcon size={18} />,
+    },
+    {
+      id: "eraser",
+      label: t.draw.eraser,
+      desc: t.draw.eraserDesc,
+      icon: <Eraser size={18} />,
+    },
+    {
+      id: "precisionEraser",
+      label: t.draw.precisionEraser,
+      desc: t.draw.precisionEraserDesc,
+      icon: <PrecisionEraserIcon />,
+    },
+    {
+      id: "lasso",
+      label: t.draw.lasso,
+      desc: t.draw.lassoDesc,
+      icon: <Lasso size={18} />,
+    },
   ];
+
+  const slottedKind: "pen" | "highlighter" | "smart" | null =
+    drawPreset === "pen" || drawPreset === "highlighter" || drawPreset === "smart"
+      ? drawPreset
+      : null;
 
   const frameItems: { option: FramePresetOption; label: string; icon: React.ReactNode }[] = [
     { option: { id: "free" }, label: t.frames.freeFrame, icon: <Maximize2 size={16} /> },
@@ -225,7 +340,11 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   );
 
   return (
-    <div ref={dockRef} className={`kairo-toolbar-dock pos-${position}`}>
+    <div
+      ref={dockRef}
+      className={`kairo-toolbar-dock pos-${position}`}
+      style={{ "--kairo-tb-scale": toolbarScale } as React.CSSProperties}
+    >
       <div className="kairo-toolbar-card" style={{ position: "relative" }}>
         {tools.map((tool) => {
           const meta = t.tools[tool.id];
@@ -246,7 +365,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         })}
 
         {openSubmenu === "insert" && (
-          <div className="kairo-submenu" style={{ minWidth: 260 }}>
+          <div className="kairo-submenu" style={{ minWidth: 270, maxHeight: "70vh", overflowY: "auto" }}>
             <div className="kairo-submenu-title">{t.insertBlocks.title}</div>
             <div className="kairo-submenu-list">
               {insertBlockItems.map((item) => (
@@ -305,70 +424,171 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           </div>
         )}
 
-        {openSubmenu === "draw" && (
-          <div className="kairo-submenu" style={{ minWidth: 240 }}>
-            <div className="kairo-submenu-title">{t.tools.draw.name}</div>
-            <div className="kairo-submenu-list">
-              {drawItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`kairo-submenu-item ${drawPreset === item.id ? "active" : ""}`}
-                  onClick={() => onSelectDrawPreset(item.id)}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                  {item.shortcut && (
-                    <span className="kairo-submenu-kbd">{item.shortcut}</span>
-                  )}
-                </button>
-              ))}
-            </div>
+        {(openSubmenu === "draw" || activeTool === "draw") && (
+          <div className="kairo-draw-pill">
+            {drawItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`kairo-tool-btn ${drawPreset === item.id ? "active" : ""}`}
+                style={{ width: 36, height: 36 }}
+                onClick={() => onSelectDrawPreset(item.id)}
+                aria-label={item.label}
+              >
+                {item.icon}
+                {renderTooltip(item.label, item.desc)}
+              </button>
+            ))}
 
-            {drawPreset !== "eraser" && (
+            {slottedKind && (
               <>
-                <div className="kairo-divider" />
-                <div className="kairo-submenu-title">{t.draw.strokeWidth}</div>
-                <div className="kairo-segmented cols-4" style={{ padding: "0 2px 8px" }}>
-                  {[1, 2, 4, 8].map((w) => (
+                <div className="kairo-draw-pill-divider" />
+                {([0, 1, 2] as const).map((slotIdx) => {
+                  const slot = drawSlots[slottedKind][slotIdx];
+                  const isActiveSlot = activeSlotIndex[slottedKind] === slotIdx;
+                  const dotSize =
+                    slottedKind === "highlighter"
+                      ? Math.max(12, Math.min(22, Math.round(slot.width * 1.1)))
+                      : Math.max(4, Math.min(22, Math.round(slot.width * 1.6)));
+                  return (
                     <button
-                      key={w}
+                      key={slotIdx}
                       type="button"
-                      className={`kairo-seg-btn ${drawStrokeWidth === w ? "active" : ""}`}
-                      onClick={() => onChangeDrawStrokeWidth(w)}
+                      className={`kairo-preset-circle ${isActiveSlot ? "active" : ""}`}
+                      onClick={() => {
+                        if (isActiveSlot) {
+                          setEditingSlot((prev) => (prev === slotIdx ? null : slotIdx));
+                        } else {
+                          onSelectDrawSlot(slottedKind, slotIdx);
+                          setEditingSlot(null);
+                        }
+                      }}
+                      title={t.draw.presetHint}
                     >
-                      {w}px
+                      <span
+                        style={{
+                          width: dotSize,
+                          height: dotSize,
+                          borderRadius: "50%",
+                          background: slot.color,
+                          opacity: slottedKind === "highlighter" ? 0.65 : 1,
+                          border:
+                            slot.color.toLowerCase() === "#ffffff"
+                              ? "1px solid #94a3b8"
+                              : "none",
+                        }}
+                      />
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
 
-                <div className="kairo-submenu-title">{t.draw.color}</div>
-                <div className="kairo-swatch-row" style={{ padding: "2px 2px 4px" }}>
-                  {DRAW_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      className={`kairo-swatch ${drawColor === color ? "selected" : ""}`}
-                      style={{ background: color }}
-                      onClick={() => onChangeDrawColor(color)}
-                      title={color}
+                {editingSlot !== null && (
+                  <div className="kairo-slot-popover">
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        marginBottom: 6,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: "var(--kairo-text)",
+                      }}
+                    >
+                      <span>{t.draw.strokeWidth}</span>
+                      <span className="kairo-et-popover-badge">
+                        {drawSlots[slottedKind][editingSlot].width}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      className="kairo-et-range"
+                      min={slottedKind === "highlighter" ? 6 : 1}
+                      max={24}
+                      step={1}
+                      value={drawSlots[slottedKind][editingSlot].width}
+                      onChange={(e) =>
+                        onUpdateDrawSlot(slottedKind, editingSlot, {
+                          width: Number(e.target.value),
+                        })
+                      }
+                      style={{ width: "100%", marginBottom: 10 }}
                     />
-                  ))}
-                  <input
-                    type="color"
-                    value={drawColor}
-                    onChange={(e) => onChangeDrawColor(e.target.value)}
-                    style={{
-                      width: 24,
-                      height: 24,
-                      border: "none",
-                      padding: 0,
-                      background: "transparent",
-                      cursor: "pointer",
-                    }}
-                    title={t.draw.color}
-                  />
-                </div>
+
+                    <div className="kairo-submenu-title" style={{ padding: 0 }}>
+                      {t.draw.defaultColors}
+                    </div>
+                    <div className="kairo-palette-grid">
+                      {MIRO_PALETTE.map((color) => {
+                        const selected =
+                          drawSlots[slottedKind][editingSlot].color.toLowerCase() ===
+                          color.toLowerCase();
+                        const isLight =
+                          color === "#ffffff" ||
+                          color === "#fef9c3" ||
+                          color === "#fde047" ||
+                          color === "#e2e8f0" ||
+                          color === "#bbf7d0" ||
+                          color === "#bfdbfe" ||
+                          color === "#e0e7ff" ||
+                          color === "#fecaca" ||
+                          color === "#fed7aa";
+                        return (
+                          <button
+                            key={color}
+                            type="button"
+                            className="kairo-palette-dot"
+                            style={{ background: color }}
+                            onClick={() =>
+                              onUpdateDrawSlot(slottedKind, editingSlot, { color })
+                            }
+                            title={color}
+                          >
+                            {selected && (
+                              <Check
+                                size={14}
+                                color={isLight ? "#0f172a" : "#ffffff"}
+                                strokeWidth={3}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="kairo-divider" style={{ margin: "10px 0 8px" }} />
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: "var(--kairo-text)",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span>{t.draw.customColor}</span>
+                      <input
+                        type="color"
+                        value={drawSlots[slottedKind][editingSlot].color}
+                        onChange={(e) =>
+                          onUpdateDrawSlot(slottedKind, editingSlot, {
+                            color: e.target.value,
+                          })
+                        }
+                        style={{
+                          width: 28,
+                          height: 24,
+                          border: "none",
+                          padding: 0,
+                          background: "transparent",
+                          cursor: "pointer",
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
               </>
             )}
           </div>

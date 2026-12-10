@@ -1,0 +1,486 @@
+import React, { useEffect, useRef, useState } from "react";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import {
+  eraseFreehandAtSegment,
+  findElementsInLasso,
+  type RawFreedrawElement,
+} from "../utils/drawTools";
+
+interface DrawOverlayProps {
+  mode: "eraser" | "precisionEraser" | "lasso";
+  api: ExcalidrawImperativeAPI | null;
+  viewport: { scrollX: number; scrollY: number; zoom: number };
+  onLassoComplete: (selectedIds: string[], additive?: boolean) => void;
+  onCancel?: () => void;
+}
+
+interface TrailPoint {
+  x: number;
+  y: number;
+  time: number;
+}
+
+const TRAIL_LIFETIME_MS = 280;
+
+const EraserCursor: React.FC<{ x: number; y: number; active: boolean }> = ({
+  x,
+  y,
+  active,
+}) => (
+  <div
+    style={{
+      position: "fixed",
+      left: x,
+      top: y,
+      transform: `translate(-4px, -20px) ${active ? "scale(0.94)" : "scale(1)"}`,
+      pointerEvents: "none",
+      zIndex: 60,
+      transition: "transform 0.08s ease",
+      filter: "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35))",
+    }}
+  >
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {/* Eraser body (tilted Miro-style block, crisp on both dark and light boards) */}
+      <path
+        d="M14.3 3.7a2.1 2.1 0 0 1 3 0l3 3a2.1 2.1 0 0 1 0 3L11.2 18.8a2 2 0 0 1-1.4.6H6.1a1.5 1.5 0 0 1-1.1-.4l-1.9-1.9a2.1 2.1 0 0 1 0-3L14.3 3.7Z"
+        fill="#f8fafc"
+        stroke="#0f172a"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Colored sleeve section */}
+      <path
+        d="M9.6 8.4l6 6 4.7-4.7a2.1 2.1 0 0 0 0-3l-3-3a2.1 2.1 0 0 0-3 0L9.6 8.4Z"
+        fill="#cbd5e1"
+        stroke="#0f172a"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Subtle ground line under erasing tip */}
+      <path
+        d="M6.2 19.4h7.5"
+        stroke="#94a3b8"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  </div>
+);
+
+const LassoCursor: React.FC<{ x: number; y: number; active: boolean }> = ({
+  x,
+  y,
+  active,
+}) => (
+  <div
+    style={{
+      position: "fixed",
+      left: x,
+      top: y,
+      transform: `translate(-4px, -18px) ${active ? "scale(0.94)" : "scale(1)"}`,
+      pointerEvents: "none",
+      zIndex: 60,
+      transition: "transform 0.08s ease",
+      filter: "drop-shadow(0 1.5px 3px rgba(0, 0, 0, 0.45))",
+    }}
+  >
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {/* White halo for contrast on dark boards */}
+      <path
+        d="M7 22a5 5 0 0 1-2-4M7 16.93c.96.43 1.96.74 2.99.91M3.34 14A6.8 6.8 0 0 1 2 10c0-4.42 4.48-8 10-8s10 3.58 10 8a7.19 7.19 0 0 1-.33 2M5 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"
+        stroke="#ffffff"
+        strokeWidth="3.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7 22a5 5 0 0 1-2-4M7 16.93c.96.43 1.96.74 2.99.91M3.34 14A6.8 6.8 0 0 1 2 10c0-4.42 4.48-8 10-8s10 3.58 10 8a7.19 7.19 0 0 1-.33 2"
+        stroke="#0f172a"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle
+        cx="5"
+        cy="16"
+        r="2"
+        fill="#4f6ef7"
+        stroke="#0f172a"
+        strokeWidth="1.5"
+      />
+    </svg>
+  </div>
+);
+
+export const DrawOverlay: React.FC<DrawOverlayProps> = ({
+  mode,
+  api,
+  viewport,
+  onLassoComplete,
+  onCancel,
+}) => {
+  const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
+  const [isErasing, setIsErasing] = useState(false);
+  const [isLassoing, setIsLassoing] = useState(false);
+  const [lassoScreenPts, setLassoScreenPts] = useState<[number, number][]>([]);
+  const draggingRef = useRef(false);
+  const lastScenePtRef = useRef<[number, number] | null>(null);
+  const lastScreenPtRef = useRef<[number, number] | null>(null);
+  const lassoScenePtsRef = useRef<[number, number][]>([]);
+
+  const trailCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const trailPtsRef = useRef<TrailPoint[]>([]);
+  const rafRef = useRef<number | null>(null);
+
+  const isEraserMode = mode === "eraser" || mode === "precisionEraser";
+
+  const drawTrailFrame = () => {
+    const canvas = trailCanvasRef.current;
+    if (!canvas) {
+      rafRef.current = null;
+      return;
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      rafRef.current = null;
+      return;
+    }
+
+    const now = performance.now();
+    const pts = trailPtsRef.current.filter((p) => now - p.time < TRAIL_LIFETIME_MS);
+    trailPtsRef.current = pts;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    if (pts.length >= 2) {
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        const ageRatio = Math.max(0, 1 - (now - p1.time) / TRAIL_LIFETIME_MS);
+        const width = 1.5 + ageRatio * 7.5;
+        const alpha = ageRatio * 0.56;
+
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.strokeStyle = `rgba(156, 163, 175, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+    }
+
+    if (pts.length > 0) {
+      rafRef.current = window.requestAnimationFrame(drawTrailFrame);
+    } else {
+      rafRef.current = null;
+    }
+  };
+
+  const pushTrailPoint = (x: number, y: number) => {
+    trailPtsRef.current.push({ x, y, time: performance.now() });
+    if (rafRef.current === null) {
+      rafRef.current = window.requestAnimationFrame(drawTrailFrame);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  // Passive window listeners for Excalidraw's native stroke eraser ("eraser")
+  // so it gets the exact same Miro eraser cursor + fading trail without blocking events
+  useEffect(() => {
+    if (mode !== "eraser") return;
+
+    const isOverUi = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      return Boolean(
+        target.closest(
+          ".kairo-toolbar-dock, .kairo-topbar-left, .kairo-topbar-right, .kairo-element-toolbar, .kairo-modal-backdrop, .kairo-drawer-backdrop, .kairo-comment-pin, .kairo-quick-create"
+        )
+      );
+    };
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || isOverUi(e.target)) return;
+      draggingRef.current = true;
+      setIsErasing(true);
+      setCursor({ x: e.clientX, y: e.clientY });
+      pushTrailPoint(e.clientX, e.clientY);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (isOverUi(e.target) && !draggingRef.current) {
+        setCursor(null);
+        return;
+      }
+      setCursor({ x: e.clientX, y: e.clientY });
+      if (draggingRef.current) {
+        pushTrailPoint(e.clientX, e.clientY);
+      }
+    };
+
+    const onUp = () => {
+      draggingRef.current = false;
+      setIsErasing(false);
+    };
+
+    const onLeave = () => {
+      draggingRef.current = false;
+      setIsErasing(false);
+      setCursor(null);
+    };
+
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    document.addEventListener("mouseleave", onLeave);
+
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("mouseleave", onLeave);
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "lasso") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        setIsLassoing(false);
+        lastScreenPtRef.current = null;
+        lassoScenePtsRef.current = [];
+        setLassoScreenPts([]);
+      } else {
+        onCancel?.();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [mode, onCancel]);
+
+  const toScene = (clientX: number, clientY: number): [number, number] => {
+    if (api) {
+      const appState = api.getAppState();
+      const zoom = appState.zoom?.value || 1;
+      const offsetLeft = appState.offsetLeft || 0;
+      const offsetTop = appState.offsetTop || 0;
+      return [
+        (clientX - offsetLeft) / zoom - appState.scrollX,
+        (clientY - offsetTop) / zoom - appState.scrollY,
+      ];
+    }
+    return [
+      clientX / viewport.zoom - viewport.scrollX,
+      clientY / viewport.zoom - viewport.scrollY,
+    ];
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !api) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    draggingRef.current = true;
+
+    const pt = toScene(e.clientX, e.clientY);
+    lastScenePtRef.current = pt;
+
+    if (mode === "precisionEraser") {
+      setIsErasing(true);
+      pushTrailPoint(e.clientX, e.clientY);
+      const radius = 16 / (api.getAppState().zoom?.value || viewport.zoom || 1);
+      const current = api.getSceneElements() as unknown as RawFreedrawElement[];
+      const res = eraseFreehandAtSegment(current, pt[0], pt[1], pt[0], pt[1], radius);
+      if (res.changed) {
+        api.updateScene({ elements: res.elements as never });
+      }
+    } else if (mode === "lasso") {
+      setIsLassoing(true);
+      lastScreenPtRef.current = [e.clientX, e.clientY];
+      lassoScenePtsRef.current = [pt];
+      setLassoScreenPts([[e.clientX, e.clientY]]);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    setCursor({ x: e.clientX, y: e.clientY });
+    if (!draggingRef.current || !api) return;
+
+    const pt = toScene(e.clientX, e.clientY);
+
+    if (mode === "precisionEraser") {
+      pushTrailPoint(e.clientX, e.clientY);
+      const prev = lastScenePtRef.current || pt;
+      const radius = 16 / (api.getAppState().zoom?.value || viewport.zoom || 1);
+      const current = api.getSceneElements() as unknown as RawFreedrawElement[];
+      const res = eraseFreehandAtSegment(current, prev[0], prev[1], pt[0], pt[1], radius);
+      if (res.changed) {
+        api.updateScene({ elements: res.elements as never });
+      }
+      lastScenePtRef.current = pt;
+    } else if (mode === "lasso") {
+      const lastScreen = lastScreenPtRef.current;
+      if (
+        !lastScreen ||
+        Math.hypot(e.clientX - lastScreen[0], e.clientY - lastScreen[1]) >= 3
+      ) {
+        lastScreenPtRef.current = [e.clientX, e.clientY];
+        lassoScenePtsRef.current.push(pt);
+        setLassoScreenPts((prev) => [...prev, [e.clientX, e.clientY]]);
+      }
+    }
+  };
+
+  const handlePointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    if (e && e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    draggingRef.current = false;
+    setIsErasing(false);
+    setIsLassoing(false);
+    lastScenePtRef.current = null;
+    lastScreenPtRef.current = null;
+
+    if (mode === "lasso" && api) {
+      const current = api.getSceneElements() as unknown as RawFreedrawElement[];
+      const ids = findElementsInLasso(current, lassoScenePtsRef.current);
+      lassoScenePtsRef.current = [];
+      setLassoScreenPts([]);
+      onLassoComplete(ids, Boolean(e?.shiftKey));
+    }
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    draggingRef.current = false;
+    setIsErasing(false);
+    setIsLassoing(false);
+    lastScenePtRef.current = null;
+    lastScreenPtRef.current = null;
+    lassoScenePtsRef.current = [];
+    setLassoScreenPts([]);
+  };
+
+  const svgPoints = lassoScreenPts.map(([x, y]) => `${x},${y}`).join(" ");
+
+  if (mode === "eraser") {
+    return (
+      <>
+        <canvas
+          ref={trailCanvasRef}
+          style={{
+            position: "fixed",
+            inset: 0,
+            width: "100vw",
+            height: "100vh",
+            pointerEvents: "none",
+            zIndex: 25,
+          }}
+        />
+        {cursor && <EraserCursor x={cursor.x} y={cursor.y} active={isErasing} />}
+      </>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 24,
+        cursor: "none",
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onPointerLeave={() => {
+        if (!draggingRef.current) {
+          setCursor(null);
+        }
+      }}
+    >
+      {isEraserMode && (
+        <canvas
+          ref={trailCanvasRef}
+          style={{
+            position: "fixed",
+            inset: 0,
+            width: "100vw",
+            height: "100vh",
+            pointerEvents: "none",
+          }}
+        />
+      )}
+
+      {mode === "precisionEraser" && cursor && (
+        <EraserCursor x={cursor.x} y={cursor.y} active={isErasing} />
+      )}
+
+      {mode === "lasso" && cursor && (
+        <LassoCursor x={cursor.x} y={cursor.y} active={isLassoing} />
+      )}
+
+      {mode === "lasso" && lassoScreenPts.length > 1 && (
+        <svg
+          style={{
+            position: "fixed",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            pointerEvents: "none",
+          }}
+        >
+          <polyline
+            points={svgPoints}
+            fill="none"
+            stroke="#4f6ef7"
+            strokeWidth={1.8}
+            strokeDasharray="5 4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </div>
+  );
+};

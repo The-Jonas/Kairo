@@ -13,27 +13,109 @@ export interface TranslationDictionary {
     exportPdf: string;
     exportPng: string;
     backgroundColor: string;
+    customColor: string;
+    history: string;
+    bgColors: {
+      white: string;
+      lightGray: string;
+      gray: string;
+      darkGray: string;
+      black: string;
+      lightBlue: string;
+      lilac: string;
+      lightViolet: string;
+      lightPink: string;
+      lightYellow: string;
+      lightGreen: string;
+    };
     gridStyle: string;
+    gridSize: string;
     gridNone: string;
     gridLines: string;
     gridDots: string;
     toolbarPosition: string;
+    toolbarSize: string;
     posLeft: string;
     posRight: string;
     posTop: string;
     posBottom: string;
     language: string;
     preferences: string;
+    edit: string;
+    exportMenu: string;
+    duplicateBoard: string;
+    saveAsTemplate: string;
     view: string;
     resetZoom: string;
+    fitToScreen: string;
     zoomIn: string;
     zoomOut: string;
     showDescriptions: string;
+    uiTheme: string;
+    themeLight: string;
+    themeDark: string;
+    myBoards: string;
     clearBoard: string;
     clearBoardConfirm: string;
   };
+  boardsDrawer: {
+    title: string;
+    searchPlaceholder: string;
+    newBoard: string;
+    allBoards: string;
+    favorites: string;
+    duplicate: string;
+    delete: string;
+    deleteConfirm: string;
+    empty: string;
+    elementsCount: string;
+    copySuffix: string;
+  };
+  historyDrawer: {
+    title: string;
+    saveCheckpoint: string;
+    restore: string;
+    restoredToast: string;
+    savedToast: string;
+    autoSnapshot: string;
+    manualSnapshot: string;
+    empty: string;
+  };
+  connectors: {
+    dragOrClick: string;
+    onlyArrow: string;
+    addText: string;
+    addSticky: string;
+    addRect: string;
+    addEllipse: string;
+    addDiamond: string;
+  };
+  imageTools: {
+    replace: string;
+    download: string;
+    crop: string;
+    cropShortcutBadge: string;
+    cropHint: string;
+    flipH: string;
+    addComment: string;
+    originalSize: string;
+    info: string;
+    dimensions: string;
+    naturalSize: string;
+    fileType: string;
+    applyCrop: string;
+    cancelCrop: string;
+    resetOriginal: string;
+    presetFree: string;
+    presetCircle: string;
+    presetSquare: string;
+    presetPortrait: string;
+    presetLandscape: string;
+    presetWide: string;
+  };
   tools: {
     select: { name: string; desc: string };
+    hand: { name: string; desc: string };
     insert: { name: string; desc: string };
     templates: { name: string; desc: string };
     sticky: { name: string; desc: string };
@@ -47,13 +129,20 @@ export interface TranslationDictionary {
     redo: { name: string; desc: string };
   };
   draw: {
-    pencil: string;
     pen: string;
-    crayon: string;
     highlighter: string;
+    smart: string;
+    smartDesc: string;
     eraser: string;
+    eraserDesc: string;
+    precisionEraser: string;
+    precisionEraserDesc: string;
+    lasso: string;
+    lassoDesc: string;
     strokeWidth: string;
-    color: string;
+    defaultColors: string;
+    customColor: string;
+    presetHint: string;
   };
   shapes: {
     rectangle: string;
@@ -77,6 +166,10 @@ export interface TranslationDictionary {
     timeline: { name: string; desc: string };
     matrix: { name: string; desc: string };
     prototype: { name: string; desc: string };
+    webWireframe: { name: string; desc: string };
+    screenFlow: { name: string; desc: string };
+    mindmap: { name: string; desc: string };
+    retrospective: { name: string; desc: string };
     document: { name: string; desc: string };
     slides: { name: string; desc: string };
     diagram: { name: string; desc: string };
@@ -88,8 +181,14 @@ export interface TranslationDictionary {
     useTemplate: string;
     replaceBoard: string;
     addToBoard: string;
+    saveCurrentAsTemplate: string;
+    templateNamePrompt: string;
+    templateSavedToast: string;
+    deleteTemplateConfirm: string;
+    noCustomTemplates: string;
     categories: {
       all: string;
+      mine: string;
       agile: string;
       design: string;
       strategy: string;
@@ -113,8 +212,22 @@ export interface TranslationDictionary {
     title: string;
   };
   elementBar: {
+    convertTo: string;
     font: string;
     fontSize: string;
+    bold: string;
+    bulletList: string;
+    numberedList: string;
+    checkList: string;
+    noList: string;
+    listMenu: string;
+    lineHeight: string;
+    alignment: string;
+    textHighlight: string;
+    textBorder: string;
+    toggleUppercase: string;
+    addLink: string;
+    linkPrompt: string;
     textColor: string;
     strokeColor: string;
     fillColor: string;
@@ -127,11 +240,43 @@ export interface TranslationDictionary {
     solid: string;
     dashed: string;
     dotted: string;
+    arrowStart: string;
+    arrowEnd: string;
+    swapEnds: string;
+    lineType: string;
+    typeShort: string;
+    lineColor: string;
+    moreOptions: string;
+    layers: string;
+    straight: string;
+    elbow: string;
+    curved: string;
+    addArrowText: string;
+    arrowheadNone: string;
+    arrowheadArrow: string;
+    arrowheadTriangle: string;
+    arrowheadTriangleOutline: string;
+    arrowheadDot: string;
+    arrowheadCircleOutline: string;
+    arrowheadDiamond: string;
+    arrowheadDiamondOutline: string;
+    arrowheadBar: string;
+    arrowheadCrowfoot: string;
+    arrowheadCrowfootOne: string;
+    arrowheadCrowfootOneOrMany: string;
+    defaultColors: string;
+    customColor: string;
     opacity: string;
     sendToBack: string;
     sendBackward: string;
     bringForward: string;
     bringToFront: string;
+    duplicate: string;
+    lock: string;
+    unlock: string;
+    clickToUnlock: string;
+    group: string;
+    ungroup: string;
     delete: string;
     fonts: {
       sans: string;
@@ -166,29 +311,114 @@ export const translations: Record<Language, TranslationDictionary> = {
       exportPdf: "Exportar em PDF",
       exportPng: "Exportar em PNG",
       backgroundColor: "Cor de fundo",
+      customColor: "Cor personalizada",
+      history: "Histórico",
+      bgColors: {
+        white: "Branco",
+        lightGray: "Cinza-claro (Padrão)",
+        gray: "Cinza",
+        darkGray: "Cinza-escuro",
+        black: "Preto",
+        lightBlue: "Azul-claro",
+        lilac: "Lilás",
+        lightViolet: "Violeta-claro",
+        lightPink: "Rosa-claro",
+        lightYellow: "Amarelo-claro",
+        lightGreen: "Verde-claro",
+      },
       gridStyle: "Grade do fundo",
+      gridSize: "Espaçamento da grade",
       gridNone: "Sem grade",
       gridLines: "Grade com linhas",
       gridDots: "Grade com pontos",
       toolbarPosition: "Posição da barra",
+      toolbarSize: "Tamanho da barra",
       posLeft: "Esquerda",
       posRight: "Direita",
       posTop: "Em cima",
       posBottom: "Embaixo",
       language: "Idioma",
       preferences: "Preferências",
+      edit: "Editar",
+      exportMenu: "Exportar",
+      duplicateBoard: "Duplicar board",
+      saveAsTemplate: "Salvar como template",
       view: "Visualizar",
       resetZoom: "Zoom 100%",
+      fitToScreen: "Enquadrar tudo (Shift+1)",
       zoomIn: "Aumentar zoom",
       zoomOut: "Diminuir zoom",
       showDescriptions: "Mostrar dicas das ferramentas",
+      uiTheme: "Tema da interface",
+      themeLight: "Claro",
+      themeDark: "Escuro",
+      myBoards: "Meus boards",
       clearBoard: "Limpar quadro",
       clearBoardConfirm: "Tem certeza que deseja limpar todos os elementos do quadro?",
+    },
+    boardsDrawer: {
+      title: "Meus Boards",
+      searchPlaceholder: "Buscar board...",
+      newBoard: "Novo board",
+      allBoards: "Todos",
+      favorites: "Favoritos",
+      duplicate: "Duplicar",
+      delete: "Excluir",
+      deleteConfirm: "Excluir este board permanentemente?",
+      empty: "Nenhum board encontrado.",
+      elementsCount: "elementos",
+      copySuffix: "(cópia)",
+    },
+    historyDrawer: {
+      title: "Histórico do Board",
+      saveCheckpoint: "Salvar versão agora",
+      restore: "Restaurar",
+      restoredToast: "Versão restaurada!",
+      savedToast: "Versão salva no histórico!",
+      autoSnapshot: "Salvamento automático",
+      manualSnapshot: "Versão manual",
+      empty: "Nenhuma versão salva ainda. Clique em 'Salvar versão agora' ou continue editando.",
+    },
+    connectors: {
+      dragOrClick: "Arraste para conectar ou clique para criar seta",
+      onlyArrow: "Só a seta",
+      addText: "Texto",
+      addSticky: "Nota adesiva",
+      addRect: "Retângulo",
+      addEllipse: "Elipse",
+      addDiamond: "Losango",
+    },
+    imageTools: {
+      replace: "Substituir imagem",
+      download: "Baixar imagem",
+      crop: "Mascarar e cortar",
+      cropShortcutBadge: "Clique duas vezes na imagem",
+      cropHint: "Arraste as bordas para cortar • Enter para aplicar",
+      flipH: "Espelhar horizontalmente",
+      addComment: "Adicionar comentário",
+      originalSize: "Tamanho original",
+      info: "Informações da imagem",
+      dimensions: "No quadro",
+      naturalSize: "Resolução original",
+      fileType: "Formato",
+      applyCrop: "Aplicar corte",
+      cancelCrop: "Cancelar",
+      resetOriginal: "Original",
+      presetFree: "Livre",
+      presetCircle: "Círculo",
+      presetSquare: "Quadrado 1:1",
+      presetPortrait: "Retrato 3:4",
+      presetLandscape: "Paisagem 4:3",
+      presetWide: "Widescreen 16:9",
     },
     tools: {
       select: {
         name: "Selecionar",
         desc: "Selecione um elemento ou arraste para selecionar uma área (V)",
+      },
+      hand: {
+        name: "Mover tela (Mão)",
+        desc: "Arraste para navegar livremente pelo quadro infinito (H ou Espaço)",
       },
       insert: {
         name: "Inserir blocos",
@@ -212,7 +442,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       },
       draw: {
         name: "Desenho livre",
-        desc: "Lápis, caneta, giz, marcador, espessura e borracha (P)",
+        desc: "Caneta, marca-texto com 3 predefinições, Smart Drawing, borrachas e laço (P)",
       },
       frame: {
         name: "Quadros (Frames)",
@@ -236,13 +466,20 @@ export const translations: Record<Language, TranslationDictionary> = {
       },
     },
     draw: {
-      pencil: "Lápis",
       pen: "Caneta",
-      crayon: "Giz de cera",
-      highlighter: "Marcador",
-      eraser: "Borracha",
+      highlighter: "Marca-texto",
+      smart: "Smart Drawing",
+      smartDesc: "Desenhe à mão livre e converta automaticamente em retângulo, círculo, losango ou linha",
+      eraser: "Borracha geral",
+      eraserDesc: "Apaga o traço inteiro por onde você passar (E)",
+      precisionEraser: "Borracha de precisão",
+      precisionEraserDesc: "Apaga somente o trecho exato onde a borracha passar",
+      lasso: "Laço",
+      lassoDesc: "Circule livremente para selecionar apenas os traços e itens dentro da área",
       strokeWidth: "Espessura",
-      color: "Cor",
+      defaultColors: "Cores padrão",
+      customColor: "Cor personalizada",
+      presetHint: "Clique novamente na bolinha ativa para editar cor e espessura",
     },
     shapes: {
       rectangle: "Retângulo",
@@ -266,6 +503,10 @@ export const translations: Record<Language, TranslationDictionary> = {
       timeline: { name: "Timeline", desc: "Linha do tempo com marcos conectados" },
       matrix: { name: "Matriz 2×2", desc: "Quadrantes de impacto vs. esforço" },
       prototype: { name: "Protótipo Mobile", desc: "Wireframe de tela de aplicativo" },
+      webWireframe: { name: "Wireframe Web", desc: "Layout desktop com sidebar, topo e cards" },
+      screenFlow: { name: "Fluxo de Telas", desc: "3 telas mobile conectadas por setas" },
+      mindmap: { name: "Mapa Mental", desc: "Ideia central conectada a 4 ramificações" },
+      retrospective: { name: "Retrospectiva", desc: "O que foi bem, melhorar e ações" },
       document: { name: "Documento", desc: "Bloco estruturado de notas e título" },
       slides: { name: "Slides", desc: "Conjunto de 2 quadros de apresentação" },
       diagram: { name: "Fluxograma", desc: "Início, decisão e etapas conectadas" },
@@ -277,8 +518,14 @@ export const translations: Record<Language, TranslationDictionary> = {
       useTemplate: "Usar template",
       replaceBoard: "Substituir board",
       addToBoard: "Adicionar ao board",
+      saveCurrentAsTemplate: "Salvar board atual como template",
+      templateNamePrompt: "Nome do novo template:",
+      templateSavedToast: "Template salvo na memória local!",
+      deleteTemplateConfirm: "Excluir este template salvo?",
+      noCustomTemplates: "Você ainda não salvou nenhum template. Clique em 'Salvar board atual como template' para criar o primeiro!",
       categories: {
         all: "Todos",
+        mine: "Meus Templates",
         agile: "Fluxos Ágeis",
         design: "Design & Protótipo",
         strategy: "Estratégia",
@@ -302,8 +549,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       title: "Escolher sticker",
     },
     elementBar: {
+      convertTo: "Converter para",
       font: "Fonte",
       fontSize: "Tamanho da fonte",
+      bold: "Negrito (Destaque)",
+      bulletList: "Lista com marcadores (•)",
+      numberedList: "Lista numerada (1. 2. 3.)",
+      checkList: "Checklist (☐)",
+      noList: "Sem lista",
+      listMenu: "Listas e marcadores",
+      lineHeight: "Altura da linha",
+      alignment: "Alinhamento",
+      textHighlight: "Realçar / fundo do texto",
+      textBorder: "Borda do texto",
+      toggleUppercase: "Alternar MAIÚSCULAS",
+      addLink: "Adicionar / editar link",
+      linkPrompt: "Cole a URL do link (deixe vazio para remover):",
       textColor: "Cor do texto",
       strokeColor: "Cor da borda",
       fillColor: "Preenchimento",
@@ -316,11 +577,43 @@ export const translations: Record<Language, TranslationDictionary> = {
       solid: "Sólida",
       dashed: "Tracejada",
       dotted: "Pontilhada",
+      arrowStart: "Início da linha",
+      arrowEnd: "Fim da linha",
+      swapEnds: "Trocar extremidades",
+      lineType: "Tipo de linha",
+      typeShort: "Tipo",
+      lineColor: "Cor da linha",
+      moreOptions: "Mais opções",
+      layers: "Camadas",
+      straight: "Reta",
+      elbow: "Cotovelo (90°)",
+      curved: "Curva",
+      addArrowText: "Adicionar texto na seta",
+      arrowheadNone: "Nenhum",
+      arrowheadArrow: "Seta",
+      arrowheadTriangle: "Triângulo",
+      arrowheadTriangleOutline: "Triângulo vazado",
+      arrowheadDot: "Ponto",
+      arrowheadCircleOutline: "Círculo vazado",
+      arrowheadDiamond: "Losango",
+      arrowheadDiamondOutline: "Losango vazado",
+      arrowheadBar: "Barra",
+      arrowheadCrowfoot: "Muitos (Tridente)",
+      arrowheadCrowfootOne: "Um (Dupla barra)",
+      arrowheadCrowfootOneOrMany: "Um ou muitos",
+      defaultColors: "Cores padrão",
+      customColor: "Cor personalizada",
       opacity: "Opacidade",
       sendToBack: "Enviar para o fundo",
       sendBackward: "Recuar camada",
       bringForward: "Avançar camada",
       bringToFront: "Trazer para frente",
+      duplicate: "Duplicar (Ctrl+D)",
+      lock: "Bloquear posição",
+      unlock: "Desbloquear",
+      clickToUnlock: "Elemento bloqueado — clique para desbloquear",
+      group: "Agrupar seleção",
+      ungroup: "Desagrupar",
       delete: "Excluir elemento",
       fonts: {
         sans: "Sans (Limpa)",
@@ -353,29 +646,114 @@ export const translations: Record<Language, TranslationDictionary> = {
       exportPdf: "Export as PDF",
       exportPng: "Export as PNG",
       backgroundColor: "Background color",
+      customColor: "Custom color",
+      history: "History",
+      bgColors: {
+        white: "White",
+        lightGray: "Light gray (Default)",
+        gray: "Gray",
+        darkGray: "Dark gray",
+        black: "Black",
+        lightBlue: "Light blue",
+        lilac: "Lilac",
+        lightViolet: "Light violet",
+        lightPink: "Light pink",
+        lightYellow: "Light yellow",
+        lightGreen: "Light green",
+      },
       gridStyle: "Background grid",
+      gridSize: "Grid spacing",
       gridNone: "No grid",
       gridLines: "Line grid",
       gridDots: "Dot grid",
       toolbarPosition: "Toolbar position",
+      toolbarSize: "Toolbar size",
       posLeft: "Left",
       posRight: "Right",
       posTop: "Top",
       posBottom: "Bottom",
       language: "Language",
       preferences: "Preferences",
+      edit: "Edit",
+      exportMenu: "Export",
+      duplicateBoard: "Duplicate board",
+      saveAsTemplate: "Save as template",
       view: "View",
       resetZoom: "Zoom 100%",
+      fitToScreen: "Fit to screen (Shift+1)",
       zoomIn: "Zoom in",
       zoomOut: "Zoom out",
       showDescriptions: "Show tool descriptions",
+      uiTheme: "UI theme",
+      themeLight: "Light",
+      themeDark: "Dark",
+      myBoards: "My boards",
       clearBoard: "Clear board",
       clearBoardConfirm: "Are you sure you want to clear all elements from the board?",
+    },
+    boardsDrawer: {
+      title: "My Boards",
+      searchPlaceholder: "Search boards...",
+      newBoard: "New board",
+      allBoards: "All",
+      favorites: "Favorites",
+      duplicate: "Duplicate",
+      delete: "Delete",
+      deleteConfirm: "Permanently delete this board?",
+      empty: "No boards found.",
+      elementsCount: "elements",
+      copySuffix: "(copy)",
+    },
+    historyDrawer: {
+      title: "Board History",
+      saveCheckpoint: "Save version now",
+      restore: "Restore",
+      restoredToast: "Version restored!",
+      savedToast: "Version saved to history!",
+      autoSnapshot: "Auto-saved version",
+      manualSnapshot: "Manual checkpoint",
+      empty: "No saved versions yet. Click 'Save version now' or keep editing.",
+    },
+    connectors: {
+      dragOrClick: "Drag to connect or click to add arrow",
+      onlyArrow: "Arrow only",
+      addText: "Text",
+      addSticky: "Sticky note",
+      addRect: "Rectangle",
+      addEllipse: "Ellipse",
+      addDiamond: "Diamond",
+    },
+    imageTools: {
+      replace: "Replace image",
+      download: "Download image",
+      crop: "Mask and crop",
+      cropShortcutBadge: "Double-click image",
+      cropHint: "Drag handles to crop • Press Enter to apply",
+      flipH: "Flip horizontally",
+      addComment: "Add comment",
+      originalSize: "Reset to original size",
+      info: "Image info",
+      dimensions: "On board",
+      naturalSize: "Original resolution",
+      fileType: "Format",
+      applyCrop: "Apply crop",
+      cancelCrop: "Cancel",
+      resetOriginal: "Original",
+      presetFree: "Free",
+      presetCircle: "Circle",
+      presetSquare: "Square 1:1",
+      presetPortrait: "Portrait 3:4",
+      presetLandscape: "Landscape 4:3",
+      presetWide: "Widescreen 16:9",
     },
     tools: {
       select: {
         name: "Select",
         desc: "Click an element or drag to select an area (V)",
+      },
+      hand: {
+        name: "Hand / Pan",
+        desc: "Drag to pan freely around the infinite canvas (H or Space)",
       },
       insert: {
         name: "Insert blocks",
@@ -399,7 +777,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       },
       draw: {
         name: "Freehand draw",
-        desc: "Pencil, pen, crayon, highlighter, stroke width, and eraser (P)",
+        desc: "Pen, highlighter with 3 presets, Smart Drawing, erasers, and lasso (P)",
       },
       frame: {
         name: "Frames",
@@ -423,13 +801,20 @@ export const translations: Record<Language, TranslationDictionary> = {
       },
     },
     draw: {
-      pencil: "Pencil",
       pen: "Pen",
-      crayon: "Crayon",
       highlighter: "Highlighter",
-      eraser: "Eraser",
-      strokeWidth: "Stroke width",
-      color: "Color",
+      smart: "Smart Drawing",
+      smartDesc: "Sketch freehand and auto-convert into clean rectangles, circles, diamonds, or lines",
+      eraser: "Stroke eraser",
+      eraserDesc: "Erases whole strokes you touch (E)",
+      precisionEraser: "Precision eraser",
+      precisionEraserDesc: "Erases only the exact part of freehand strokes you drag over",
+      lasso: "Lasso select",
+      lassoDesc: "Draw a freehand loop to select only the strokes and items inside",
+      strokeWidth: "Thickness",
+      defaultColors: "Default colors",
+      customColor: "Custom color",
+      presetHint: "Click the active dot again to customize color & thickness",
     },
     shapes: {
       rectangle: "Rectangle",
@@ -453,6 +838,10 @@ export const translations: Record<Language, TranslationDictionary> = {
       timeline: { name: "Timeline", desc: "Connected milestones along a line" },
       matrix: { name: "2×2 Matrix", desc: "Impact vs. effort quadrants" },
       prototype: { name: "Mobile Prototype", desc: "App screen wireframe mockup" },
+      webWireframe: { name: "Web Wireframe", desc: "Desktop layout with sidebar, header & cards" },
+      screenFlow: { name: "App Screen Flow", desc: "3 connected mobile prototype screens" },
+      mindmap: { name: "Mind Map", desc: "Central topic connected to 4 branches" },
+      retrospective: { name: "Retrospective", desc: "Went well, improve, and action items" },
       document: { name: "Document", desc: "Structured title and notes card" },
       slides: { name: "Slides", desc: "Pair of presentation slide frames" },
       diagram: { name: "Flowchart", desc: "Start, decision, and connected steps" },
@@ -464,8 +853,14 @@ export const translations: Record<Language, TranslationDictionary> = {
       useTemplate: "Use template",
       replaceBoard: "Replace board",
       addToBoard: "Add to board",
+      saveCurrentAsTemplate: "Save current board as template",
+      templateNamePrompt: "Name for the new template:",
+      templateSavedToast: "Template saved locally!",
+      deleteTemplateConfirm: "Delete this saved template?",
+      noCustomTemplates: "You haven't saved any templates yet. Click 'Save current board as template' to create your first one!",
       categories: {
         all: "All",
+        mine: "My Templates",
         agile: "Agile Workflows",
         design: "Design & Prototyping",
         strategy: "Strategy",
@@ -489,8 +884,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       title: "Pick a sticker",
     },
     elementBar: {
+      convertTo: "Switch shape",
       font: "Font",
       fontSize: "Font size",
+      bold: "Bold (Display)",
+      bulletList: "Bulleted list (•)",
+      numberedList: "Numbered list (1. 2. 3.)",
+      checkList: "Checklist (☐)",
+      noList: "No list",
+      listMenu: "Lists",
+      lineHeight: "Line height",
+      alignment: "Alignment",
+      textHighlight: "Text highlight / background",
+      textBorder: "Text border",
+      toggleUppercase: "Toggle UPPERCASE",
+      addLink: "Add / edit link",
+      linkPrompt: "Paste link URL (leave empty to remove):",
       textColor: "Text color",
       strokeColor: "Stroke color",
       fillColor: "Fill color",
@@ -503,11 +912,43 @@ export const translations: Record<Language, TranslationDictionary> = {
       solid: "Solid",
       dashed: "Dashed",
       dotted: "Dotted",
+      arrowStart: "Line start",
+      arrowEnd: "Line end",
+      swapEnds: "Swap line ends",
+      lineType: "Line type",
+      typeShort: "Type",
+      lineColor: "Line color",
+      moreOptions: "More options",
+      layers: "Layers",
+      straight: "Straight",
+      elbow: "Elbow (90°)",
+      curved: "Curved",
+      addArrowText: "Add label to arrow",
+      arrowheadNone: "None",
+      arrowheadArrow: "Arrow",
+      arrowheadTriangle: "Triangle",
+      arrowheadTriangleOutline: "Triangle outline",
+      arrowheadDot: "Dot",
+      arrowheadCircleOutline: "Circle outline",
+      arrowheadDiamond: "Diamond",
+      arrowheadDiamondOutline: "Diamond outline",
+      arrowheadBar: "Bar",
+      arrowheadCrowfoot: "Many (Crow's foot)",
+      arrowheadCrowfootOne: "One (Double bar)",
+      arrowheadCrowfootOneOrMany: "One or many",
+      defaultColors: "Default colors",
+      customColor: "Custom color",
       opacity: "Opacity",
       sendToBack: "Send to back",
       sendBackward: "Send backward",
       bringForward: "Bring forward",
       bringToFront: "Bring to front",
+      duplicate: "Duplicate (Ctrl+D)",
+      lock: "Lock element",
+      unlock: "Unlock element",
+      clickToUnlock: "Locked element — click to unlock",
+      group: "Group selection",
+      ungroup: "Ungroup",
       delete: "Delete element",
       fonts: {
         sans: "Sans (Clean)",

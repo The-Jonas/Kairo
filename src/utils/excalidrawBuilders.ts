@@ -17,6 +17,10 @@ export type BlockType =
   | "timeline"
   | "matrix"
   | "prototype"
+  | "webWireframe"
+  | "screenFlow"
+  | "mindmap"
+  | "retrospective"
   | "document"
   | "slides"
   | "diagram";
@@ -452,6 +456,316 @@ export function buildBlockElements(
         },
       ] as never);
     }
+
+    case "webWireframe": {
+      const x = originX - 420;
+      const y = originY - 260;
+      return convertToExcalidrawElements([
+        {
+          type: "rectangle",
+          x,
+          y,
+          width: 840,
+          height: 520,
+          backgroundColor: "#ffffff",
+          strokeColor: "#0f172a",
+          strokeWidth: 2,
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+        },
+        {
+          type: "rectangle",
+          x,
+          y,
+          width: 840,
+          height: 44,
+          backgroundColor: "#f1f5f9",
+          strokeColor: "#94a3b8",
+          fillStyle: "solid",
+          roughness: 0,
+          label: {
+            text: isPt ? "Navegador  •  app.kairo.local" : "Browser  •  app.kairo.local",
+            fontSize: 14,
+            strokeColor: "#475569",
+          },
+        },
+        {
+          type: "rectangle",
+          x: x + 16,
+          y: y + 60,
+          width: 170,
+          height: 440,
+          backgroundColor: "#f8fafc",
+          strokeColor: "#cbd5e1",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: {
+            text: isPt ? "Menu Lateral\n\n• Início\n• Projetos\n• Protótipos\n• Ajustes" : "Sidebar\n\n• Home\n• Projects\n• Prototypes\n• Settings",
+            fontSize: 15,
+            strokeColor: "#334155",
+          },
+        },
+        {
+          type: "rectangle",
+          x: x + 206,
+          y: y + 60,
+          width: 194,
+          height: 100,
+          backgroundColor: "#eff6ff",
+          strokeColor: "#93c5fd",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: isPt ? "Métrica 1\n1.240" : "Metric 1\n1,240", fontSize: 16, strokeColor: "#1e3a8a" },
+        },
+        {
+          type: "rectangle",
+          x: x + 416,
+          y: y + 60,
+          width: 194,
+          height: 100,
+          backgroundColor: "#f0fdf4",
+          strokeColor: "#86efac",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: isPt ? "Métrica 2\n+28%" : "Metric 2\n+28%", fontSize: 16, strokeColor: "#14532d" },
+        },
+        {
+          type: "rectangle",
+          x: x + 626,
+          y: y + 60,
+          width: 194,
+          height: 100,
+          backgroundColor: "#fef3c7",
+          strokeColor: "#fcd34d",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: isPt ? "Métrica 3\n42" : "Metric 3\n42", fontSize: 16, strokeColor: "#78350f" },
+        },
+        {
+          type: "rectangle",
+          x: x + 206,
+          y: y + 180,
+          width: 614,
+          height: 320,
+          backgroundColor: "#f8fafc",
+          strokeColor: "#cbd5e1",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: {
+            text: isPt ? "Área Principal de Conteúdo / Tabela / Gráfico" : "Main Content Area / Table / Chart",
+            fontSize: 17,
+            strokeColor: "#475569",
+          },
+        },
+      ] as never);
+    }
+
+    case "screenFlow": {
+      const titles = isPt
+        ? ["1. Login", "2. Tela Inicial", "3. Detalhes"]
+        : ["1. Sign In", "2. Home Screen", "3. Details"];
+      const accents = ["#e0e7ff", "#dcfce7", "#fef3c7"];
+      const items: unknown[] = [];
+      titles.forEach((title, i) => {
+        const sx = originX - 460 + i * 340;
+        const sy = originY - 220;
+        items.push({
+          type: "rectangle",
+          x: sx,
+          y: sy,
+          width: 240,
+          height: 440,
+          backgroundColor: "#ffffff",
+          strokeColor: "#0f172a",
+          strokeWidth: 2,
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+        });
+        items.push({
+          type: "rectangle",
+          x: sx + 14,
+          y: sy + 16,
+          width: 212,
+          height: 40,
+          backgroundColor: accents[i],
+          strokeColor: "#94a3b8",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: title, fontSize: 15, strokeColor: "#0f172a" },
+        });
+        items.push({
+          type: "rectangle",
+          x: sx + 14,
+          y: sy + 76,
+          width: 212,
+          height: 260,
+          backgroundColor: "#f8fafc",
+          strokeColor: "#cbd5e1",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: {
+            text: isPt ? "Conteúdo da tela" : "Screen content",
+            fontSize: 14,
+            strokeColor: "#64748b",
+          },
+        });
+        items.push({
+          type: "rectangle",
+          x: sx + 14,
+          y: sy + 366,
+          width: 212,
+          height: 46,
+          backgroundColor: "#4f46e5",
+          strokeColor: "#3730a3",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: isPt ? "Continuar →" : "Continue →", fontSize: 15, strokeColor: "#ffffff" },
+        });
+        if (i < 2) {
+          items.push({
+            type: "arrow",
+            x: sx + 248,
+            y: sy + 220,
+            width: 84,
+            height: 0,
+            strokeColor: "#4f46e5",
+            strokeWidth: 2,
+            roughness: 0,
+          });
+        }
+      });
+      return convertToExcalidrawElements(items as never);
+    }
+
+    case "mindmap": {
+      const branches = isPt
+        ? [
+            { text: "Público-alvo", dx: -320, dy: -130, bg: "#dbeafe", stroke: "#2563eb" },
+            { text: "Funcionalidades", dx: 180, dy: -130, bg: "#dcfce7", stroke: "#16a34a" },
+            { text: "Tecnologia", dx: -320, dy: 80, bg: "#fef3c7", stroke: "#d97706" },
+            { text: "Próximos Passos", dx: 180, dy: 80, bg: "#fce7f3", stroke: "#db2777" },
+          ]
+        : [
+            { text: "Target Audience", dx: -320, dy: -130, bg: "#dbeafe", stroke: "#2563eb" },
+            { text: "Core Features", dx: 180, dy: -130, bg: "#dcfce7", stroke: "#16a34a" },
+            { text: "Tech Stack", dx: -320, dy: 80, bg: "#fef3c7", stroke: "#d97706" },
+            { text: "Next Steps", dx: 180, dy: 80, bg: "#fce7f3", stroke: "#db2777" },
+          ];
+      const items: unknown[] = [
+        {
+          type: "ellipse",
+          x: originX - 95,
+          y: originY - 45,
+          width: 190,
+          height: 90,
+          backgroundColor: "#e0e7ff",
+          strokeColor: "#4f46e5",
+          strokeWidth: 2,
+          fillStyle: "solid",
+          roughness: 0,
+          label: { text: isPt ? "Ideia Central" : "Central Topic", fontSize: 18, strokeColor: "#1e1b4b" },
+        },
+      ];
+      branches.forEach((b) => {
+        const bx = originX + b.dx;
+        const by = originY + b.dy;
+        items.push({
+          type: "rectangle",
+          x: bx,
+          y: by,
+          width: 165,
+          height: 68,
+          backgroundColor: b.bg,
+          strokeColor: b.stroke,
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: b.text, fontSize: 15, strokeColor: "#0f172a" },
+        });
+        const fromX = b.dx < 0 ? originX - 95 : originX + 95;
+        const fromY = originY;
+        const toX = b.dx < 0 ? bx + 165 : bx;
+        const toY = by + 34;
+        items.push({
+          type: "arrow",
+          x: fromX,
+          y: fromY,
+          width: toX - fromX,
+          height: toY - fromY,
+          strokeColor: b.stroke,
+          strokeWidth: 2,
+          roughness: 0,
+        });
+      });
+      return convertToExcalidrawElements(items as never);
+    }
+
+    case "retrospective": {
+      const cols = isPt
+        ? [
+            { title: "O que foi bem", bg: "#dcfce7", note: "Entrega rápida!" },
+            { title: "O que melhorar", bg: "#fef3c7", note: "Mais testes" },
+            { title: "Plano de ação", bg: "#dbeafe", note: "Definir checklist" },
+          ]
+        : [
+            { title: "Went Well", bg: "#dcfce7", note: "Fast delivery!" },
+            { title: "To Improve", bg: "#fef3c7", note: "More testing" },
+            { title: "Action Items", bg: "#dbeafe", note: "Create checklist" },
+          ];
+      const items: unknown[] = [];
+      cols.forEach((col, i) => {
+        const cx = originX - 380 + i * 265;
+        items.push({
+          type: "rectangle",
+          x: cx,
+          y: originY - 210,
+          width: 245,
+          height: 420,
+          backgroundColor: "#ffffff",
+          strokeColor: "#cbd5e1",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+        });
+        items.push({
+          type: "rectangle",
+          x: cx + 12,
+          y: originY - 196,
+          width: 221,
+          height: 44,
+          backgroundColor: col.bg,
+          strokeColor: "#94a3b8",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: col.title, fontSize: 16, strokeColor: "#0f172a" },
+        });
+        items.push({
+          type: "rectangle",
+          x: cx + 22,
+          y: originY - 134,
+          width: 200,
+          height: 110,
+          backgroundColor: "#fef08a",
+          strokeColor: "#ca8a04",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: col.note, fontSize: 15, strokeColor: "#0f172a" },
+        });
+      });
+      return convertToExcalidrawElements(items as never);
+    }
   }
 }
 
@@ -521,5 +835,49 @@ export const KAIRO_TEMPLATES: TemplateDefinition[] = [
     },
     accent: "#ec4899",
     build: (x, y, lang) => buildBlockElements("slides", x, y, lang),
+  },
+  {
+    id: "web-wireframe",
+    category: "design",
+    name: { "pt-BR": "Wireframe Web / Dashboard", en: "Desktop Web Wireframe" },
+    description: {
+      "pt-BR": "Estrutura completa de sistema web com menu lateral, métricas e área principal.",
+      en: "Complete web dashboard wireframe with sidebar, metrics, and main panel.",
+    },
+    accent: "#0ea5e9",
+    build: (x, y, lang) => buildBlockElements("webWireframe", x, y, lang),
+  },
+  {
+    id: "mobile-screen-flow",
+    category: "design",
+    name: { "pt-BR": "Fluxo de Telas Mobile", en: "Connected Mobile Screen Flow" },
+    description: {
+      "pt-BR": "Três telas de protótipo conectadas por setas para mapear jornadas do usuário.",
+      en: "Three connected mobile screens with arrows to map user journeys.",
+    },
+    accent: "#7c3aed",
+    build: (x, y, lang) => buildBlockElements("screenFlow", x, y, lang),
+  },
+  {
+    id: "mind-map",
+    category: "strategy",
+    name: { "pt-BR": "Mapa Mental", en: "Mind Map" },
+    description: {
+      "pt-BR": "Estruture ideias a partir de um tema central com ramificações conectadas.",
+      en: "Brainstorm from a central topic with four connected branches.",
+    },
+    accent: "#14b8a6",
+    build: (x, y, lang) => buildBlockElements("mindmap", x, y, lang),
+  },
+  {
+    id: "sprint-retrospective",
+    category: "agile",
+    name: { "pt-BR": "Retrospectiva de Sprint", en: "Sprint Retrospective" },
+    description: {
+      "pt-BR": "Colunas de O que foi bem, O que melhorar e Plano de ação com post-its.",
+      en: "Went Well, To Improve, and Action Items columns with starter stickies.",
+    },
+    accent: "#f97316",
+    build: (x, y, lang) => buildBlockElements("retrospective", x, y, lang),
   },
 ];

@@ -1,29 +1,70 @@
 import { exportToCanvas, exportToBlob } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { jsPDF } from "jspdf";
+import { idbGet, idbSet } from "./idb";
 import type {
+  DrawSlotsConfig,
   KairoBoardFile,
+  KairoBoardRecord,
   KairoComment,
+  KairoCustomTemplate,
+  KairoHistoryEntry,
   KairoPreferences,
+  KairoRichText,
   GridStyle,
 } from "../types/kairo";
 
 const PREFS_KEY = "kairo_preferences_v1";
 const AUTOSAVE_KEY = "kairo_autosave_v1";
+const BOARDS_KEY = "kairo_boards_v1";
+const ACTIVE_BOARD_KEY = "kairo_active_board_v1";
+const HISTORY_KEY = "kairo_history_v1";
+const CUSTOM_TEMPLATES_KEY = "kairo_custom_templates_v1";
+
+export const DEFAULT_DRAW_SLOTS: DrawSlotsConfig = {
+  pen: [
+    { color: "#0f172a", width: 2 },
+    { color: "#ef4444", width: 4 },
+    { color: "#6366f1", width: 8 },
+  ],
+  highlighter: [
+    { color: "#fde047", width: 14 },
+    { color: "#fda4af", width: 14 },
+    { color: "#86efac", width: 14 },
+  ],
+  smart: [
+    { color: "#3b82f6", width: 2 },
+    { color: "#ef4444", width: 3 },
+    { color: "#16a34a", width: 4 },
+  ],
+};
 
 export const DEFAULT_PREFERENCES: KairoPreferences = {
   language: "pt-BR",
   toolbarPosition: "left",
+  toolbarScale: 1,
   gridStyle: "dots",
+  gridSize: 28,
   backgroundColor: "#f8fafc",
   showToolDescriptions: true,
+  uiTheme: "light",
+  drawSlots: DEFAULT_DRAW_SLOTS,
 };
 
 export function loadPreferences(): KairoPreferences {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
-    return { ...DEFAULT_PREFERENCES, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_PREFERENCES,
+      ...parsed,
+      drawSlots: {
+        pen: parsed?.drawSlots?.pen || DEFAULT_DRAW_SLOTS.pen,
+        highlighter: parsed?.drawSlots?.highlighter || DEFAULT_DRAW_SLOTS.highlighter,
+        smart: parsed?.drawSlots?.smart || DEFAULT_DRAW_SLOTS.smart,
+      },
+    };
   } catch {
     return DEFAULT_PREFERENCES;
   }
@@ -59,14 +100,189 @@ export function saveAutosavedBoard(board: KairoBoardFile): void {
   }
 }
 
+export function createBoardRecord(params: {
+  name: string;
+  gridStyle: GridStyle;
+  backgroundColor: string;
+  board?: KairoBoardFile;
+}): KairoBoardRecord {
+  const { name, gridStyle, backgroundColor, board } = params;
+  return {
+    id: `board-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    favorite: false,
+    format: "kairo",
+    version: 1,
+    name: board?.name || name,
+    updatedAt: board?.updatedAt || new Date().toISOString(),
+    gridStyle: board?.gridStyle || gridStyle,
+    backgroundColor: board?.backgroundColor || backgroundColor,
+    comments: board?.comments || [],
+    richTexts: board?.richTexts || [],
+    scene: board?.scene || {
+      elements: [],
+      appState: { viewBackgroundColor: backgroundColor },
+      files: {},
+    },
+  };
+}
+
+export function loadAllBoards(defaultName: string): KairoBoardRecord[] {
+  try {
+    const raw = localStorage.getItem(BOARDS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as KairoBoardRecord[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // Migrate legacy single autosaved board if present
+  const legacy = loadAutosavedBoard();
+  if (legacy) {
+    const migrated = createBoardRecord({
+      name: legacy.name || defaultName,
+      gridStyle: legacy.gridStyle || DEFAULT_PREFERENCES.gridStyle,
+      backgroundColor: legacy.backgroundColor || DEFAULT_PREFERENCES.backgroundColor,
+      board: legacy,
+    });
+    saveAllBoards([migrated]);
+    setActiveBoardId(migrated.id);
+    return [migrated];
+  }
+
+  const initial = createBoardRecord({
+    name: defaultName,
+    gridStyle: DEFAULT_PREFERENCES.gridStyle,
+    backgroundColor: DEFAULT_PREFERENCES.backgroundColor,
+  });
+  saveAllBoards([initial]);
+  setActiveBoardId(initial.id);
+  return [initial];
+}
+
+export function saveAllBoards(boards: KairoBoardRecord[]): void {
+  // Primary persistence in IndexedDB (handles large images & many boards)
+  void idbSet(BOARDS_KEY, boards);
+  try {
+    // Best-effort lightweight mirror in localStorage when within quota
+    localStorage.setItem(BOARDS_KEY, JSON.stringify(boards));
+  } catch {
+    // Expected when boards contain large images — IndexedDB holds the full copy safely!
+  }
+}
+
+export async function loadAllBoardsAsync(defaultName: string): Promise<KairoBoardRecord[]> {
+  const fromIdb = await idbGet<KairoBoardRecord[]>(BOARDS_KEY);
+  if (Array.isArray(fromIdb) && fromIdb.length > 0) {
+    return fromIdb;
+  }
+  // Migrate seamlessly from localStorage if present
+  const fallback = loadAllBoards(defaultName);
+  await idbSet(BOARDS_KEY, fallback);
+  return fallback;
+}
+
+export function getActiveBoardId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_BOARD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveBoardId(id: string): void {
+  try {
+    localStorage.setItem(ACTIVE_BOARD_KEY, id);
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadBoardHistory(boardId: string): KairoHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const all = JSON.parse(raw) as Record<string, KairoHistoryEntry[]>;
+    return Array.isArray(all[boardId]) ? all[boardId] : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function loadBoardHistoryAsync(boardId: string): Promise<KairoHistoryEntry[]> {
+  const allIdb = await idbGet<Record<string, KairoHistoryEntry[]>>(HISTORY_KEY);
+  if (allIdb && Array.isArray(allIdb[boardId])) {
+    return allIdb[boardId];
+  }
+  const legacy = loadBoardHistory(boardId);
+  if (legacy.length > 0) {
+    const nextAll = { ...(allIdb || {}), [boardId]: legacy };
+    await idbSet(HISTORY_KEY, nextAll);
+  }
+  return legacy;
+}
+
+export async function pushBoardHistoryAsync(
+  entry: KairoHistoryEntry
+): Promise<KairoHistoryEntry[]> {
+  const allIdb = (await idbGet<Record<string, KairoHistoryEntry[]>>(HISTORY_KEY)) || {};
+  const list = Array.isArray(allIdb[entry.boardId]) ? allIdb[entry.boardId] : [];
+  const next = [entry, ...list].slice(0, 25);
+  allIdb[entry.boardId] = next;
+  await idbSet(HISTORY_KEY, allIdb);
+  return next;
+}
+
+export function pushBoardHistory(entry: KairoHistoryEntry): KairoHistoryEntry[] {
+  void pushBoardHistoryAsync(entry);
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const all: Record<string, KairoHistoryEntry[]> = raw ? JSON.parse(raw) : {};
+    const list = Array.isArray(all[entry.boardId]) ? all[entry.boardId] : [];
+    const next = [entry, ...list].slice(0, 20);
+    all[entry.boardId] = next;
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(all));
+    return next;
+  } catch {
+    return [entry];
+  }
+}
+
+export async function loadCustomTemplatesAsync(): Promise<KairoCustomTemplate[]> {
+  const list = await idbGet<KairoCustomTemplate[]>(CUSTOM_TEMPLATES_KEY);
+  return Array.isArray(list) ? list : [];
+}
+
+export async function saveCustomTemplateAsync(
+  template: KairoCustomTemplate
+): Promise<KairoCustomTemplate[]> {
+  const existing = await loadCustomTemplatesAsync();
+  const next = [template, ...existing];
+  await idbSet(CUSTOM_TEMPLATES_KEY, next);
+  return next;
+}
+
+export async function deleteCustomTemplateAsync(
+  id: string
+): Promise<KairoCustomTemplate[]> {
+  const existing = await loadCustomTemplatesAsync();
+  const next = existing.filter((t) => t.id !== id);
+  await idbSet(CUSTOM_TEMPLATES_KEY, next);
+  return next;
+}
+
 export function buildKairoFile(params: {
   name: string;
   gridStyle: GridStyle;
   backgroundColor: string;
   comments: KairoComment[];
+  richTexts?: KairoRichText[];
   api: ExcalidrawImperativeAPI;
 }): KairoBoardFile {
-  const { name, gridStyle, backgroundColor, comments, api } = params;
+  const { name, gridStyle, backgroundColor, comments, richTexts = [], api } = params;
   const appState = api.getAppState();
   return {
     format: "kairo",
@@ -76,6 +292,7 @@ export function buildKairoFile(params: {
     gridStyle,
     backgroundColor,
     comments,
+    richTexts,
     scene: {
       elements: api.getSceneElements(),
       appState: {
@@ -115,6 +332,7 @@ export async function readKairoFile(file: File): Promise<KairoBoardFile> {
     gridStyle: parsed.gridStyle || "dots",
     backgroundColor: parsed.backgroundColor || "#f8fafc",
     comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+    richTexts: Array.isArray(parsed.richTexts) ? parsed.richTexts : [],
     scene: parsed.scene,
   };
 }

@@ -4,6 +4,9 @@
 > **Diretório local:** `C:\Github\Kairo`  
 > **Data de início:** 08/12/2026
 
+## Regras de Fluxo de Trabalho
+* **Git / Commits:** Nunca fazer `git commit` nem `git push` automaticamente — o usuário sempre fará os commits e pushes manualmente.
+
 ---
 
 ## 1. Visão Geral
@@ -82,6 +85,9 @@ O **Kairo** é uma plataforma de quadro infinito inspirada no **Miro** e no **Ex
   * `src/App.tsx` e `src/main.tsx` integrando `<Excalidraw />`, grade customizada (linhas/pontos), `TopBar`, `FloatingToolbar`, `TemplatesModal`, `CommentsLayer` e auto-save.
 * Build de produção validado (`npm run build` — `tsc -b && vite build` passou sem erros).
 
-### Próximos passos imediatos 🔜
-1. Testar a aplicação rodando localmente (`npm run dev`) e revisar visualmente as ferramentas e fluxos.
-2. Fazer o primeiro commit e push para `The-Jonas/Kairo` (e remover `LICENSE` caso o usuário confirme que não quer licença open-source no repo).
+### Próximos passos / Backlog (da gravação de referência) 🔜
+1. **Quick-Add Connector Handles:** 4 bolinhas ao redor do elemento selecionado para puxar setas conectadas e criar novos blocos/formas diretamente na direção escolhida.
+2. **Cartões ricos com painel lateral de detalhes:** título, cor, status, responsável, estimativa, data inicial/final, tags e descrição rich-text.
+3. **Menu de contexto completo (botão direito):** copiar/colar estilo (`Ctrl+Alt+C`/`V`), exportar seleção como PNG, criar quadro ao redor.
+4. **Tradução rápida de textos selecionados** diretamente pela barra contextual.
+5. **Automações com IA** (integrações futuras com WhatsApp, Notion etc.) e empacotamento Desktop local (Tauri/Electron).

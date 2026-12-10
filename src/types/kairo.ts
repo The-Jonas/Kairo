@@ -4,8 +4,11 @@ export type GridStyle = "none" | "lines" | "dots";
 
 export type ToolbarPosition = "left" | "right" | "top" | "bottom";
 
+export type UiTheme = "light" | "dark";
+
 export type KairoTool =
   | "select"
+  | "hand"
   | "insert"
   | "templates"
   | "sticky"
@@ -16,7 +19,24 @@ export type KairoTool =
   | "stickers"
   | "comment";
 
-export type DrawPreset = "pencil" | "pen" | "crayon" | "highlighter" | "eraser";
+export type DrawPreset =
+  | "pen"
+  | "highlighter"
+  | "smart"
+  | "eraser"
+  | "precisionEraser"
+  | "lasso";
+
+export interface DrawSlot {
+  color: string;
+  width: number;
+}
+
+export interface DrawSlotsConfig {
+  pen: [DrawSlot, DrawSlot, DrawSlot];
+  highlighter: [DrawSlot, DrawSlot, DrawSlot];
+  smart: [DrawSlot, DrawSlot, DrawSlot];
+}
 
 export type ShapeSubtool =
   | "rectangle"
@@ -36,6 +56,23 @@ export interface KairoComment {
   resolved: boolean;
 }
 
+export interface KairoRichText {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  html: string;
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  textAlign: "left" | "center" | "right";
+  color: string;
+  backgroundColor: string;
+  borderColor: string;
+  borderWidth: number;
+  opacity: number;
+}
+
 export interface KairoBoardFile {
   format: "kairo";
   version: 1;
@@ -44,6 +81,7 @@ export interface KairoBoardFile {
   gridStyle: GridStyle;
   backgroundColor: string;
   comments: KairoComment[];
+  richTexts?: KairoRichText[];
   scene: {
     elements: readonly unknown[];
     appState?: Record<string, unknown>;
@@ -51,10 +89,44 @@ export interface KairoBoardFile {
   };
 }
 
+export interface KairoBoardRecord extends KairoBoardFile {
+  id: string;
+  favorite: boolean;
+}
+
+export interface KairoHistoryEntry {
+  id: string;
+  boardId: string;
+  label: string;
+  createdAt: string;
+  elementCount: number;
+  backgroundColor: string;
+  gridStyle: GridStyle;
+  comments: KairoComment[];
+  richTexts?: KairoRichText[];
+  scene: KairoBoardFile["scene"];
+}
+
+export interface KairoCustomTemplate {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  backgroundColor: string;
+  gridStyle: GridStyle;
+  elementCount: number;
+  richTexts: KairoRichText[];
+  scene: KairoBoardFile["scene"];
+}
+
 export interface KairoPreferences {
   language: Language;
   toolbarPosition: ToolbarPosition;
+  toolbarScale: number;
   gridStyle: GridStyle;
+  gridSize: number;
   backgroundColor: string;
   showToolDescriptions: boolean;
+  uiTheme: UiTheme;
+  drawSlots: DrawSlotsConfig;
 }
