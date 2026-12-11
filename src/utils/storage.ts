@@ -37,6 +37,11 @@ export const DEFAULT_DRAW_SLOTS: DrawSlotsConfig = {
     { color: "#ef4444", width: 3 },
     { color: "#16a34a", width: 4 },
   ],
+  eraser: [
+    { color: "#94a3b8", width: 2 },
+    { color: "#94a3b8", width: 8 },
+    { color: "#94a3b8", width: 18 },
+  ],
 };
 
 export const DEFAULT_PREFERENCES: KairoPreferences = {
@@ -63,6 +68,7 @@ export function loadPreferences(): KairoPreferences {
         pen: parsed?.drawSlots?.pen || DEFAULT_DRAW_SLOTS.pen,
         highlighter: parsed?.drawSlots?.highlighter || DEFAULT_DRAW_SLOTS.highlighter,
         smart: parsed?.drawSlots?.smart || DEFAULT_DRAW_SLOTS.smart,
+        eraser: parsed?.drawSlots?.eraser || DEFAULT_DRAW_SLOTS.eraser,
       },
     };
   } catch {

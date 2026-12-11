@@ -7,9 +7,16 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 import { translations } from "./i18n/translations";
+import { StickerHold } from "./components/StickerHold";
+import { Minimap } from "./components/Minimap";
+import { reconcileArrowAnchors, type AEl } from "./utils/arrowAnchors";
+import { syncHistorySnapshot } from "./utils/historySync";
+import { stickerDataUrl } from "./data/stickers";
+import type { Sticker } from "./data/stickers";
 import type {
   DrawPreset,
   DrawSlot,
+  DrawSlotKind,
   GridStyle,
   KairoBoardRecord,
   KairoComment,
@@ -47,8 +54,7 @@ import {
 import {
   buildBlockElements,
   createFramePresetElement,
-  createStickerElement,
-  createStickyNoteElements,
+  createStickerImageElement,
   getViewportCenter,
   type BlockType,
   type TemplateDefinition,
@@ -61,6 +67,11 @@ import {
 import { TemplatesModal } from "./components/TemplatesModal";
 import { CommentsLayer } from "./components/CommentsLayer";
 import { ElementToolbar } from "./components/ElementToolbar";
+import { createStickyElements } from "./components/notes/noteModel";
+import { createPadElements } from "./components/notes/padArt";
+import { fitStickyNotes } from "./components/notes/noteFit";
+import { NoteBadges } from "./components/notes/NoteBadges";
+import { usePadDrag } from "./components/notes/usePadDrag";
 import { BoardsDrawer } from "./components/BoardsDrawer";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { QuickConnectors } from "./components/QuickConnectors";
@@ -69,27 +80,14 @@ import { ImageCropOverlay } from "./components/ImageCropOverlay";
 import { RichTextLayer } from "./components/RichTextLayer";
 import { recognizeSmartShape, type RawFreedrawElement } from "./utils/drawTools";
 
-const EXCALIDRAW_UI_OPTIONS = {
-  canvasActions: {
-    changeViewBackgroundColor: false,
-    clearCanvas: false,
-    loadScene: false,
-    saveToActiveFile: false,
-    toggleTheme: false,
-    export: false as const,
-    saveAsImage: false,
-  },
-};
+import { EXCALIDRAW_UI_OPTIONS, isDarkColor } from "./utils/appHelpers";
+import { buildGridStyle } from "./utils/gridStyle";
+import { useListAutoContinue } from "./hooks/useListAutoContinue";
 
-function isDarkColor(hex: string): boolean {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return false;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance < 0.45;
-}
+const isNoteOrNoteText = (
+  el: { customData?: { kairoNote?: string }; containerId?: string | null },
+  all: readonly { id: string; customData?: { kairoNote?: string } }[]
+) => Boolean(el.customData?.kairoNote || (el.containerId && all.find((e) => e.id === el.containerId)?.customData?.kairoNote));
 
 export const App: React.FC = () => {
   const initialPrefs = useMemo(() => loadPreferences(), []);
@@ -139,8 +137,20 @@ export const App: React.FC = () => {
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null);
   const handleExcalidrawAPI = useCallback((api: ExcalidrawImperativeAPI) => {
-    setExcalidrawAPI(api);
-  }, []);
+    setExcalidrawAPI(api);  }, []);
+  const pointerSceneRef = useRef<[number, number] | null>(null);
+  useEffect(() => {
+    if (!excalidrawAPI) return;
+    const onMove = (e: PointerEvent) => {
+      const st = excalidrawAPI.getAppState();
+      pointerSceneRef.current = [
+        (e.clientX - st.offsetLeft) / st.zoom.value - st.scrollX,
+        (e.clientY - st.offsetTop) / st.zoom.value - st.scrollY,
+      ];
+    };
+    window.addEventListener("pointermove", onMove, true);
+    return () => window.removeEventListener("pointermove", onMove, true);
+  }, [excalidrawAPI]);
   const lastSelectedSigRef = useRef<string>("");
   const lastElementsSigRef = useRef<string>("");
   const prevImagesRef = useRef<
@@ -162,13 +172,17 @@ export const App: React.FC = () => {
   const isSyncingAttachedRef = useRef<boolean>(false);
   const [activeTool, setActiveTool] = useState<KairoTool>("select");
   const [openSubmenu, setOpenSubmenu] = useState<KairoTool | null>(null);
+  const [heldSticker, setHeldSticker] = useState<{
+    sticker: Sticker;
+    origin: { x: number; y: number; size: number };
+  } | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
 
   const [activeShape, setActiveShape] = useState<ShapeSubtool>("rectangle");
   const [drawPreset, setDrawPreset] = useState<DrawPreset>("pen");
   const [activeSlotIndex, setActiveSlotIndex] = useState<
-    Record<"pen" | "highlighter" | "smart", 0 | 1 | 2>
-  >({ pen: 0, highlighter: 0, smart: 0 });
+    Record<DrawSlotKind, 0 | 1 | 2>
+  >({ pen: 0, highlighter: 0, smart: 0, eraser: 1 });
   const activeToolRef = useRef<KairoTool>(activeTool);
   activeToolRef.current = activeTool;
   const drawPresetRef = useRef<DrawPreset>(drawPreset);
@@ -353,7 +367,7 @@ export const App: React.FC = () => {
         excalidrawAPI.setActiveTool({ type: "eraser" });
         return;
       }
-      if (preset === "precisionEraser" || preset === "lasso") {
+      if (preset === "precisionEraser" || preset === "strokeEraser" || preset === "lasso") {
         excalidrawAPI.setActiveTool({ type: "selection" });
         return;
       }
@@ -497,7 +511,13 @@ export const App: React.FC = () => {
     if (!excalidrawAPI) return;
     const center = getViewportCenter(excalidrawAPI);
     const elements = buildBlockElements(block, center.x, center.y, prefs.language);
-    appendElementsToScene(elements);
+    // One outermost group so the whole block selects, moves and resizes as a unit.
+    const blockGroupId = `block-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const grouped = elements.map((el) => ({
+      ...el,
+      groupIds: [...(el.groupIds ?? []), blockGroupId],
+    }));
+    appendElementsToScene(grouped);
     setOpenSubmenu(null);
     showToast(t.status.blockInserted);
   };
@@ -506,15 +526,21 @@ export const App: React.FC = () => {
     if (!excalidrawAPI) return;
     const center = getViewportCenter(excalidrawAPI);
     const jitter = (Math.random() - 0.5) * 40;
-    const elements = createStickyNoteElements(
-      center.x + jitter,
-      center.y + jitter,
-      color,
-      t.sticky.placeholder
+    appendElementsToScene(
+      createStickyElements(center.x + jitter, center.y + jitter, color, "M", t.sticky.placeholder)
     );
-    appendElementsToScene(elements);
     setOpenSubmenu(null);
   };
+
+  const handleInsertStickyPad = (color: string) => {
+    if (!excalidrawAPI) return;
+    const center = getViewportCenter(excalidrawAPI);
+    appendElementsToScene(createPadElements(excalidrawAPI, center.x, center.y, color, "M", t.sticky.padTitle));
+    setOpenSubmenu(null);
+    showToast(t.sticky.padHint);
+  };
+
+  usePadDrag(excalidrawAPI, t.sticky.placeholder);
 
   const handleSelectShape = useCallback(
     (shape: ShapeSubtool) => {
@@ -536,11 +562,12 @@ export const App: React.FC = () => {
   );
 
   const handleSelectDrawSlot = useCallback(
-    (kind: "pen" | "highlighter" | "smart", index: 0 | 1 | 2) => {
+    (kind: DrawSlotKind, index: 0 | 1 | 2) => {
       const nextIndices = { ...activeSlotIndex, [kind]: index };
       setActiveSlotIndex(nextIndices);
-      setDrawPreset(kind);
       setActiveTool("draw");
+      if (kind === "eraser") return; // the pen erasers read the slot directly
+      setDrawPreset(kind);
       applyDrawPreset(kind, prefs.drawSlots, nextIndices);
     },
     [activeSlotIndex, prefs.drawSlots, applyDrawPreset]
@@ -548,7 +575,7 @@ export const App: React.FC = () => {
 
   const handleUpdateDrawSlot = useCallback(
     (
-      kind: "pen" | "highlighter" | "smart",
+      kind: DrawSlotKind,
       index: 0 | 1 | 2,
       patch: Partial<DrawSlot>
     ) => {
@@ -556,7 +583,7 @@ export const App: React.FC = () => {
       nextGroup[index] = { ...nextGroup[index], ...patch };
       const nextSlots = { ...prefs.drawSlots, [kind]: nextGroup };
       updatePref("drawSlots", nextSlots);
-      applyDrawPreset(kind, nextSlots, activeSlotIndex);
+      if (kind !== "eraser") applyDrawPreset(kind, nextSlots, activeSlotIndex);
     },
     [prefs.drawSlots, activeSlotIndex, applyDrawPreset]
   );
@@ -684,6 +711,7 @@ export const App: React.FC = () => {
           handleSelectDrawPreset(
             drawPreset === "eraser" ||
               drawPreset === "precisionEraser" ||
+              drawPreset === "strokeEraser" ||
               drawPreset === "lasso"
               ? "pen"
               : drawPreset
@@ -713,79 +741,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [excalidrawAPI, handleSelectTool, handleSelectShape, handleSelectDrawPreset, drawPreset]);
 
-  // Auto-continue bulleted, numbered, and checklist items when pressing Enter inside Excalidraw's text editor
-  useEffect(() => {
-    const onWysiwygKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        !target ||
-        target.tagName !== "TEXTAREA" ||
-        !target.classList.contains("excalidraw-wysiwyg")
-      ) {
-        return;
-      }
-
-      const ta = target as HTMLTextAreaElement;
-      const start = ta.selectionStart;
-      const end = ta.selectionEnd;
-      const val = ta.value;
-      const lineStart = val.lastIndexOf("\n", start - 1) + 1;
-      const currentLine = val.slice(lineStart, start);
-
-      const numMatch = currentLine.match(/^(\s*)(\d+)\.\s(.*)$/);
-      const bulletMatch = currentLine.match(/^(\s*)(•|-|☐|☑)\s(.*)$/);
-
-      if (!numMatch && !bulletMatch) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-
-      const setNativeValue = (nextVal: string, caretPos: number) => {
-        const setter = Object.getOwnPropertyDescriptor(
-          HTMLTextAreaElement.prototype,
-          "value"
-        )?.set;
-        if (setter) {
-          setter.call(ta, nextVal);
-        } else {
-          ta.value = nextVal;
-        }
-        ta.selectionStart = caretPos;
-        ta.selectionEnd = caretPos;
-        ta.dispatchEvent(new Event("input", { bubbles: true }));
-      };
-
-      if (numMatch) {
-        const [, indent, numStr, rest] = numMatch;
-        if (rest.trim() === "") {
-          const nextVal = val.slice(0, lineStart) + val.slice(end);
-          setNativeValue(nextVal, lineStart);
-          return;
-        }
-        const nextPrefix = `\n${indent}${Number(numStr) + 1}. `;
-        const nextVal = val.slice(0, start) + nextPrefix + val.slice(end);
-        setNativeValue(nextVal, start + nextPrefix.length);
-        return;
-      }
-
-      if (bulletMatch) {
-        const [, indent, sym, rest] = bulletMatch;
-        if (rest.trim() === "") {
-          const nextVal = val.slice(0, lineStart) + val.slice(end);
-          setNativeValue(nextVal, lineStart);
-          return;
-        }
-        const nextSym = sym === "☑" ? "☐" : sym;
-        const nextPrefix = `\n${indent}${nextSym} `;
-        const nextVal = val.slice(0, start) + nextPrefix + val.slice(end);
-        setNativeValue(nextVal, start + nextPrefix.length);
-      }
-    };
-
-    document.addEventListener("keydown", onWysiwygKeyDown, true);
-    return () => document.removeEventListener("keydown", onWysiwygKeyDown, true);
-  }, []);
+  useListAutoContinue();
 
   const handleSelectFramePreset = (preset: FramePresetOption) => {
     if (!excalidrawAPI) return;
@@ -812,13 +768,50 @@ export const App: React.FC = () => {
     appendElementsToScene(elements);
   };
 
-  const handleInsertSticker = (emoji: string) => {
+  // Picking a sticker "peels" it: it follows the cursor until the board is clicked.
+  const handleInsertSticker = (sticker: Sticker, origin: { x: number; y: number; size: number }) => {
     if (!excalidrawAPI) return;
-    const center = getViewportCenter(excalidrawAPI);
-    const jitter = (Math.random() - 0.5) * 50;
-    const elements = createStickerElement(center.x + jitter, center.y + jitter, emoji);
-    appendElementsToScene(elements);
-    setOpenSubmenu(null);
+    setHeldSticker({ sticker, origin }); // panel stays open to pick more
+    {
+      // Warm Excalidraw's image cache with a throwaway off-screen element, so the real one doesn't
+      // flash its white "loading image" placeholder when placed. NEVER keeps it out of undo history.
+      const lang = prefs.language === "pt-BR" ? "pt" : "en";
+      const fileId = `${sticker.id}-${lang}`;
+      excalidrawAPI.addFiles([
+        { id: fileId, mimeType: sticker.emoji ? "image/png" : "image/svg+xml", dataURL: stickerDataUrl(sticker, lang), created: Date.now() },
+      ] as never);
+      const [tmp] = createStickerImageElement(-5e4, -5e4, 10, fileId);
+      excalidrawAPI.updateScene({
+        elements: [...excalidrawAPI.getSceneElementsIncludingDeleted(), tmp] as never,
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      window.setTimeout(() => {
+        excalidrawAPI.updateScene({
+          elements: excalidrawAPI.getSceneElementsIncludingDeleted().map((e) =>
+            e.id === tmp.id
+              ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: (Math.random() * 1e9) | 0 }
+              : e
+          ) as never,
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }, 400);
+    }
+  };
+
+  const handlePlaceSticker = async (clientX: number, clientY: number) => {
+    if (!excalidrawAPI || !heldSticker) return;
+    const { sticker, origin } = heldSticker;
+    const st = excalidrawAPI.getAppState();
+    const x = (clientX - st.offsetLeft) / st.zoom.value - st.scrollX;
+    const y = (clientY - st.offsetTop) / st.zoom.value - st.scrollY;
+    const lang = prefs.language === "pt-BR" ? "pt" : "en";
+    const fileId = `${sticker.id}-${lang}`;
+    excalidrawAPI.addFiles([
+      { id: fileId, mimeType: sticker.emoji ? "image/png" : "image/svg+xml", dataURL: stickerDataUrl(sticker, lang), created: Date.now() },
+    ] as never);
+    appendElementsToScene(createStickerImageElement(x, y, origin.size / st.zoom.value, fileId));
+    // Commit to Excalidraw's history snapshot so later moves/resizes of the sticker are undoable too.
+    await syncHistorySnapshot(excalidrawAPI);
   };
 
   const handleSelectTemplate = (template: TemplateDefinition, replaceBoard: boolean) => {
@@ -955,6 +948,34 @@ export const App: React.FC = () => {
     if (!excalidrawAPI) return;
     excalidrawAPI.updateScene({
       appState: { zoom: { value: 1 as never } },
+    });
+  };
+
+  const [minimapOpen, setMinimapOpen] = useState(true);
+
+  // Zoom keeping the viewport center fixed.
+  const handleZoomBy = (factor: number) => {
+    if (!excalidrawAPI) return;
+    const st = excalidrawAPI.getAppState();
+    const z = st.zoom.value as number;
+    const nz = Math.min(30, Math.max(0.1, z * factor));
+    const cx = st.width / 2 / z - st.scrollX;
+    const cy = st.height / 2 / z - st.scrollY;
+    excalidrawAPI.updateScene({
+      appState: {
+        zoom: { value: nz as never },
+        scrollX: st.width / 2 / nz - cx,
+        scrollY: st.height / 2 / nz - cy,
+      },
+    });
+  };
+
+  const handleMinimapNavigate = (sx: number, sy: number) => {
+    if (!excalidrawAPI) return;
+    const st = excalidrawAPI.getAppState();
+    const z = st.zoom.value as number;
+    excalidrawAPI.updateScene({
+      appState: { scrollX: st.width / 2 / z - sx, scrollY: st.height / 2 / z - sy },
     });
   };
 
@@ -1236,7 +1257,7 @@ export const App: React.FC = () => {
             curTool === "text" ||
             curTool === "comment" ||
             (curTool === "draw" &&
-              (curDraw === "precisionEraser" || curDraw === "lasso"));
+              (curDraw === "precisionEraser" || curDraw === "strokeEraser" || curDraw === "lasso"));
           if (!keepCustomSelectionOverlay && curTool !== "select") {
             setActiveTool("select");
           }
@@ -1259,6 +1280,26 @@ export const App: React.FC = () => {
         } else if (exToolType === "frame") {
           setActiveTool("frame");
         }
+      }
+
+      // Sticky notes: keep the font auto-fitted to the note (deferred, never update inside onChange)
+      if (excalidrawAPI) queueMicrotask(() => fitStickyNotes(excalidrawAPI)); // microtask: runs before paint, no flicker while typing
+
+      // Arrow ↔ image rules (edge stop / "enter image" anchors). Deferred: never update inside onChange.
+      if (excalidrawAPI && elements.some((e) => (e as { type?: string }).type === "arrow")) {
+        setTimeout(() => {
+          const next = reconcileArrowAnchors(
+            excalidrawAPI.getSceneElements() as unknown as AEl[],
+            excalidrawAPI.getAppState().cursorButton === "down",
+            pointerSceneRef.current
+          );
+          if (next) {
+            excalidrawAPI.updateScene({
+              elements: next as never,
+              captureUpdate: CaptureUpdateAction.NEVER,
+            });
+          }
+        }, 0);
       }
 
       const nextZoom = appState.zoom?.value || 1;
@@ -1449,7 +1490,8 @@ export const App: React.FC = () => {
             el.locked ||
             el.type === "image" ||
             el.type === "frame" ||
-            selectedSet.has(el.id)
+            selectedSet.has(el.id) ||
+            isNoteOrNoteText(el, typedEls) // notes never stick to images
           ) {
             return el;
           }
@@ -1531,66 +1573,10 @@ export const App: React.FC = () => {
     [excalidrawAPI, scheduleAutosave]
   );
 
-  const gridStyleCss = useMemo<React.CSSProperties | null>(() => {
-    if (prefs.gridStyle === "none") return null;
-    const dark = isDarkColor(prefs.backgroundColor);
-    const baseSize = prefs.gridSize || 28;
-    const SUBDIV = 5;
-    const minStep = Math.max(12, baseSize * 0.5);
-
-    // Adaptive infinite multi-scale grid (Miro-style):
-    // Keep minorStep in [minStep, minStep * SUBDIV) across all zoom levels (1% -> 2000%+)
-    let minorStep = baseSize * viewport.zoom;
-    while (minorStep < minStep) minorStep *= SUBDIV;
-    while (minorStep >= minStep * SUBDIV) minorStep /= SUBDIV;
-    const majorStep = minorStep * SUBDIV;
-
-    // Smooth fade progress [0..1] for seamless octave transitions with zero pop
-    const progress = Math.max(
-      0,
-      Math.min(1, (minorStep - minStep) / (minStep * (SUBDIV - 1)))
-    );
-
-    const offsetX =
-      (((viewport.scrollX * viewport.zoom) % majorStep) + majorStep) % majorStep;
-    const offsetY =
-      (((viewport.scrollY * viewport.zoom) % majorStep) + majorStep) % majorStep;
-
-    if (prefs.gridStyle === "lines") {
-      const rgb = dark ? "255, 255, 255" : "15, 23, 42";
-      const majorAlpha = dark ? 0.12 : 0.095;
-      const minorAlpha = majorAlpha * progress;
-      const majorColor = `rgba(${rgb}, ${majorAlpha.toFixed(3)})`;
-      const minorColor = `rgba(${rgb}, ${minorAlpha.toFixed(3)})`;
-
-      return {
-        backgroundImage: [
-          `linear-gradient(to right, ${majorColor} 1px, transparent 1px)`,
-          `linear-gradient(to bottom, ${majorColor} 1px, transparent 1px)`,
-          `linear-gradient(to right, ${minorColor} 1px, transparent 1px)`,
-          `linear-gradient(to bottom, ${minorColor} 1px, transparent 1px)`,
-        ].join(", "),
-        backgroundSize: `${majorStep}px ${majorStep}px, ${majorStep}px ${majorStep}px, ${minorStep}px ${minorStep}px, ${minorStep}px ${minorStep}px`,
-        backgroundPosition: `${offsetX}px ${offsetY}px`,
-      };
-    }
-
-    const rgb = dark ? "255, 255, 255" : "15, 23, 42";
-    const majorAlpha = dark ? 0.26 : 0.22;
-    const minorAlpha = majorAlpha * progress;
-    const majorDot = `rgba(${rgb}, ${majorAlpha.toFixed(3)})`;
-    const minorDot = `rgba(${rgb}, ${minorAlpha.toFixed(3)})`;
-    const dotRadius = Math.max(1.2, Math.min(2.3, 1.35 + (baseSize - 28) * 0.014));
-
-    return {
-      backgroundImage: [
-        `radial-gradient(circle, ${majorDot} ${dotRadius.toFixed(2)}px, transparent ${dotRadius.toFixed(2)}px)`,
-        `radial-gradient(circle, ${minorDot} ${dotRadius.toFixed(2)}px, transparent ${dotRadius.toFixed(2)}px)`,
-      ].join(", "),
-      backgroundSize: `${majorStep}px ${majorStep}px, ${minorStep}px ${minorStep}px`,
-      backgroundPosition: `${offsetX}px ${offsetY}px`,
-    };
-  }, [prefs.gridStyle, prefs.gridSize, prefs.backgroundColor, viewport]);
+  const gridStyleCss = useMemo<React.CSSProperties | null>(
+    () => buildGridStyle(prefs, viewport),
+    [prefs.gridStyle, prefs.gridSize, prefs.backgroundColor, viewport]
+  );
 
   const initialData = useMemo(() => {
     const active = initialBoardsState.active;
@@ -1681,6 +1667,8 @@ export const App: React.FC = () => {
         onDelete={handleDeleteRichText}
       />
 
+      <NoteBadges t={t} api={excalidrawAPI} viewport={viewport} sceneTick={sceneTick} />
+
       <ElementToolbar
         t={t}
         api={excalidrawAPI}
@@ -1748,6 +1736,9 @@ export const App: React.FC = () => {
         zoomPercent={Math.round(viewport.zoom * 100)}
         onResetZoom={handleResetZoom}
         onFitToScreen={handleFitToScreen}
+        onZoomBy={handleZoomBy}
+        minimapOpen={minimapOpen}
+        onToggleMinimap={() => setMinimapOpen((v) => !v)}
         onOpenBoards={() => {
           snapshotCurrentBoard();
           setShowBoardsDrawer(true);
@@ -1768,6 +1759,10 @@ export const App: React.FC = () => {
         onRedo={handleRedo}
       />
 
+      {minimapOpen && (
+        <Minimap api={excalidrawAPI} viewport={viewport} onNavigate={handleMinimapNavigate} />
+      )}
+
       <FloatingToolbar
         t={t}
         position={prefs.toolbarPosition}
@@ -1780,18 +1775,32 @@ export const App: React.FC = () => {
         drawSlots={prefs.drawSlots}
         activeSlotIndex={activeSlotIndex}
         onSelectTool={handleSelectTool}
-        onCloseSubmenu={() => setOpenSubmenu(null)}
+        onCloseSubmenu={() => !heldSticker && setOpenSubmenu(null)}
         onInsertBlock={handleInsertBlock}
         onInsertSticky={handleInsertSticky}
+        onInsertStickyPad={handleInsertStickyPad}
         onSelectShape={handleSelectShape}
         onSelectDrawPreset={handleSelectDrawPreset}
         onSelectDrawSlot={handleSelectDrawSlot}
         onUpdateDrawSlot={handleUpdateDrawSlot}
         onSelectFramePreset={handleSelectFramePreset}
+        language={prefs.language}
         onInsertSticker={handleInsertSticker}
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
+
+      {heldSticker && (
+        <StickerHold
+          key={`${heldSticker.sticker.id}-${heldSticker.origin.x}-${heldSticker.origin.y}`}
+          sticker={heldSticker.sticker}
+          lang={prefs.language === "pt-BR" ? "pt" : "en"}
+          origin={heldSticker.origin}
+          hint={t.stickers.holdHint}
+          onPlace={handlePlaceSticker}
+          onDone={() => setHeldSticker(null)}
+        />
+      )}
 
       {activeTool === "text" && (
         <div
@@ -1808,9 +1817,12 @@ export const App: React.FC = () => {
       {activeTool === "draw" &&
         (drawPreset === "eraser" ||
           drawPreset === "precisionEraser" ||
+          drawPreset === "strokeEraser" ||
           drawPreset === "lasso") && (
           <DrawOverlay
             mode={drawPreset}
+            eraserRadius={prefs.drawSlots.eraser[activeSlotIndex.eraser].width / 2}
+            eraserColor={prefs.drawSlots.eraser[activeSlotIndex.eraser].color}
             api={excalidrawAPI}
             viewport={viewport}
             onLassoComplete={handleLassoComplete}

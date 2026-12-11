@@ -1,4 +1,5 @@
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import { getStrokePoints } from "perfect-freehand";
 
 export interface RawFreedrawElement {
   id: string;
@@ -15,6 +16,8 @@ export interface RawFreedrawElement {
   locked?: boolean;
   points?: readonly [number, number][];
   pressures?: readonly number[];
+  simulatePressure?: boolean;
+  lastCommittedPoint?: readonly [number, number] | null;
   containerId?: string | null;
   groupIds?: readonly string[];
   version?: number;
@@ -318,6 +321,35 @@ function distToSegment(
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+type StrokePt = ReturnType<typeof getStrokePoints>[number];
+
+/**
+ * Pressure each stroke point had when Excalidraw rendered the stroke with simulatePressure on
+ * (a port of perfect-freehand's simulation loop). Freezing these into `pressures` lets the pieces
+ * left after an erase keep exactly the thickness the stroke had.
+ */
+function simulatedPressures(sp: readonly StrokePt[], size: number): number[] {
+  if (sp.length === 0) return [];
+  const RATE = 0.275;
+  const total = sp[sp.length - 1].runningLength;
+  let h = sp.slice(0, 10).reduce((r, q) => {
+    const v = Math.min(1, q.distance / size);
+    const o = Math.min(1, r + (Math.min(1, 1 - v) - r) * (v * RATE));
+    return (r + o) / 2;
+  }, sp[0].pressure);
+  return sp.map((q, i) => {
+    if (!(i < sp.length - 1 && total - q.runningLength < 3)) {
+      const v = Math.min(1, q.distance / size);
+      h = Math.min(1, h + (Math.min(1, 1 - v) - h) * (v * RATE));
+    }
+    return h;
+  });
+}
+
+// perfect-freehand's streamline 0.5 blends each input point 57.5% of the way from the previous
+// rendered point (Excalidraw draws the *smoothed* line, not the raw points).
+const STREAM_T = 0.15 + (1 - 0.5) * 0.85;
+
 /**
  * Precision-erases only the portions of freedraw strokes touched by the eraser segment.
  * Splits strokes cleanly when erased in the middle.
@@ -328,13 +360,9 @@ export function eraseFreehandAtSegment(
   y1: number,
   x2: number,
   y2: number,
-  radius: number
+  radius: number,
+  whole = false // true: delete every touched stroke entirely instead of cutting out the touched part
 ): { changed: boolean; elements: RawFreedrawElement[] } {
-  const segMinX = Math.min(x1, x2) - radius;
-  const segMaxX = Math.max(x1, x2) + radius;
-  const segMinY = Math.min(y1, y2) - radius;
-  const segMaxY = Math.max(y1, y2) + radius;
-
   let changed = false;
   const result: RawFreedrawElement[] = [];
 
@@ -350,39 +378,92 @@ export function eraseFreehandAtSegment(
       continue;
     }
 
-    // Fast bounding box check
-    const pad = Math.max(radius, (el.strokeWidth || 2) * 2);
+    // Excalidraw draws freedraw ~4.25x its strokeWidth wide, with round ends. Cutting the centerline
+    // at radius + half that ink width leaves caps that reach back, so the VISIBLE gap is exactly
+    // the eraser circle (with the old half-strokeWidth the caps closed the gap on small erasers).
+    const thr = radius + (el.strokeWidth || 2) * 1.9;
+    const segMinX = Math.min(x1, x2) - thr;
+    const segMaxX = Math.max(x1, x2) + thr;
+    const segMinY = Math.min(y1, y2) - thr;
+    const segMaxY = Math.max(y1, y2) + thr;
+    // (points are relative to the first point and can be negative, so measure the real bounds)
+    let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+    for (const [px, py] of el.points) {
+      bMinX = Math.min(bMinX, px); bMaxX = Math.max(bMaxX, px);
+      bMinY = Math.min(bMinY, py); bMaxY = Math.max(bMaxY, py);
+    }
     if (
-      el.x + el.width + pad < segMinX ||
-      el.x - pad > segMaxX ||
-      el.y + el.height + pad < segMinY ||
-      el.y - pad > segMaxY
+      el.x + bMaxX < segMinX ||
+      el.x + bMinX > segMaxX ||
+      el.y + bMaxY < segMinY ||
+      el.y + bMinY > segMaxY
     ) {
       result.push(el);
       continue;
     }
 
-    const runs: [number, number][][] = [];
-    let currentRun: [number, number][] = [];
-    let hitAny = false;
+    // Work on the line Excalidraw actually DRAWS (the streamlined stroke points), not on the raw
+    // input points: that is where the user sees the ink, and it lets the pieces below reproduce
+    // it exactly instead of re-smoothing (which made the leftovers drift while erasing).
+    const size = (el.strokeWidth || 2) * 4.25;
+    const explicit = el.simulatePressure === false && el.pressures && el.pressures.length === el.points.length;
+    const input = explicit
+      ? el.points.map(([px, py], i) => [px, py, el.pressures![i]] as [number, number, number])
+      : (el.points as [number, number][]);
+    const sp = getStrokePoints(input as never, { size, streamline: 0.5, last: !!el.lastCommittedPoint });
+    if (sp.length < 2) {
+      result.push(el);
+      continue;
+    }
+    const basePr = explicit ? sp.map((q) => q.pressure) : simulatedPressures(sp, size);
+    const n = sp.length;
 
-    for (const pt of el.points) {
-      const wx = el.x + pt[0];
-      const wy = el.y + pt[1];
-      const d = distToSegment(wx, wy, x1, y1, x2, y2);
-      if (d <= radius + (el.strokeWidth || 2) * 0.6) {
-        hitAny = true;
-        if (currentRun.length >= 2) {
-          runs.push(currentRun);
+    // Strokes can have far-apart points: add helper points along segments near the eraser so the
+    // cut lands exactly under the cursor. Helpers only mark cut edges.
+    type P = { x: number; y: number; pr: number; orig: boolean };
+    const step = Math.max(0.5, Math.min(2, thr / 3));
+    const pts: P[] = [];
+    for (let i = 0; i < n; i++) {
+      const ax = el.x + sp[i].point[0];
+      const ay = el.y + sp[i].point[1];
+      pts.push({ x: ax, y: ay, pr: basePr[i], orig: true });
+      if (i === n - 1) break;
+      const bx = el.x + sp[i + 1].point[0];
+      const by = el.y + sp[i + 1].point[1];
+      const len = Math.hypot(bx - ax, by - ay);
+      const near =
+        Math.max(ax, bx) >= segMinX && Math.min(ax, bx) <= segMaxX &&
+        Math.max(ay, by) >= segMinY && Math.min(ay, by) <= segMaxY;
+      if (len > step && near) {
+        const m = Math.ceil(len / step);
+        for (let k = 1; k < m; k++) {
+          const t = k / m;
+          pts.push({ x: ax + (bx - ax) * t, y: ay + (by - ay) * t, pr: basePr[i] + (basePr[i + 1] - basePr[i]) * t, orig: false });
         }
-        currentRun = [];
-      } else {
-        currentRun.push([wx, wy]);
       }
     }
-    if (currentRun.length >= 2) {
-      runs.push(currentRun);
+
+    const runs: P[][] = [];
+    let currentRun: P[] = [];
+    let hitAny = false;
+    // keep the run's first/last points (the cut edges) and its original points; drop inner helpers
+    const closeRun = () => {
+      if (currentRun.length >= 2) {
+        runs.push(currentRun.filter((q, i) => q.orig || i === 0 || i === currentRun.length - 1));
+      }
+      currentRun = [];
+    };
+
+    for (const q of pts) {
+      if (distToSegment(q.x, q.y, x1, y1, x2, y2) <= thr) {
+        hitAny = true;
+        if (whole) break;
+        closeRun();
+      } else {
+        currentRun.push(q);
+      }
     }
+    if (!whole) closeRun();
 
     if (!hitAny) {
       result.push(el);
@@ -402,13 +483,30 @@ export function eraseFreehandAtSegment(
     }
 
     runs.forEach((run, idx) => {
-      const originX = run[0][0];
-      const originY = run[0][1];
+      const originX = run[0].x;
+      const originY = run[0].y;
       let rMinX = Infinity;
       let rMinY = Infinity;
       let rMaxX = -Infinity;
       let rMaxY = -Infinity;
-      const localPts: [number, number][] = run.map(([wx, wy]) => {
+      // Inputs chosen so that perfect-freehand's smoothing lands back on `run` itself:
+      // out[j] = out[j-1] + T*(in[j]-out[j-1])  =>  in[j] = out[j-1] + (out[j]-out[j-1])/T.
+      // The last point is drawn raw (lastCommittedPoint below), so it stays as is.
+      // perfect-freehand drops leading points until the stroke is `size` long, so the first kept
+      // input must be the first run point at least that far from the start.
+      let c = 1;
+      while (c < run.length - 1 && Math.hypot(run[c].x - run[0].x, run[c].y - run[0].y) < size) c++;
+      const inputs: { x: number; y: number }[] = [{ x: run[0].x, y: run[0].y }];
+      if (c < run.length - 1) {
+        for (let j = c; j < run.length - 1; j++) {
+          const from = j === c ? run[0] : run[j - 1];
+          inputs.push({ x: from.x + (run[j].x - from.x) / STREAM_T, y: from.y + (run[j].y - from.y) / STREAM_T });
+        }
+      }
+      inputs.push({ x: run[run.length - 1].x, y: run[run.length - 1].y });
+      // pressures must line up with inputs, not run
+      const prs = [run[0].pr, ...(c < run.length - 1 ? run.slice(c, run.length - 1).map((q) => q.pr) : []), run[run.length - 1].pr];
+      const localPts: [number, number][] = inputs.map(({ x: wx, y: wy }) => {
         const lx = wx - originX;
         const ly = wy - originY;
         if (lx < rMinX) rMinX = lx;
@@ -432,7 +530,9 @@ export function eraseFreehandAtSegment(
         width: Math.max(1, rMaxX - rMinX),
         height: Math.max(1, rMaxY - rMinY),
         points: localPts,
-        pressures: [],
+        pressures: prs,
+        simulatePressure: false,
+        lastCommittedPoint: localPts[localPts.length - 1],
         version: (el.version || 0) + 1,
         versionNonce: Math.floor(Math.random() * 2_000_000_000),
         updated: Date.now(),

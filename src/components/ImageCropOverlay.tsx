@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Check, Circle, RotateCcw, X } from "lucide-react";
+import { syncHistorySnapshot } from "../utils/historySync";
 import type { TranslationDictionary } from "../i18n/translations";
 
 interface ImageCropOverlayProps {
@@ -79,10 +80,11 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
     setBox({ left, top, right: left + cropW, bottom: top + cropH });
   };
 
-  const handleRestoreOriginal = () => {
+  const handleRestoreOriginal = async () => {
     if (!api || !imgEl) return;
     const origId = imgEl.customData?.originalFileId;
     if (origId && api.getFiles()[origId]) {
+      await syncHistorySnapshot(api);
       const current = api.getSceneElements() as unknown as ImageEl[];
       const next = current.map((el) => {
         if (el.id !== imgEl.id) return el;
@@ -130,7 +132,7 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
     }
 
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const sx = Math.round(box.left * img.naturalWidth);
       const sy = Math.round(box.top * img.naturalHeight);
       const sw = Math.max(4, Math.round((box.right - box.left) * img.naturalWidth));
@@ -174,6 +176,7 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
       const newW = (box.right - box.left) * imgEl.width;
       const newH = (box.bottom - box.top) * imgEl.height;
 
+      await syncHistorySnapshot(api);
       const current = api.getSceneElements() as unknown as ImageEl[];
       const next = current.map((el) => {
         if (el.id !== imgEl.id) return el;

@@ -1,0 +1,35 @@
+import { burst } from "./svgKit";
+
+export const food: Record<string, string> = {
+  coffee: `<path class="k n" d="M72 38 H82 Q92 38 92 50 Q92 62 78 62 H70" style="stroke-width:5"/><path class="k" fill="#fff" d="M12 34 H76 V56 Q76 84 44 84 Q12 84 12 56Z"/><path d="M12 44 H76 V56 Q76 84 44 84 Q12 84 12 56Z" fill="#a0623a" stroke="#26204a" stroke-width="3" stroke-linejoin="round"/><path class="n" d="M30 22 Q24 14 30 6 M46 24 Q40 16 46 8 M62 22 Q56 14 62 6" style="stroke:#94a3b8;stroke-width:4;stroke-linecap:round"/>`,
+  pizza: `<path class="k" fill="#ffd23f" d="M50 92 L10 22 Q50 2 90 22Z"/><path class="k" fill="#e8a54b" d="M10 22 Q50 2 90 22 L87 28 Q50 10 13 28Z"/><circle class="k" cx="38" cy="38" r="6" fill="#ff4d6d"/><circle class="k" cx="62" cy="36" r="6" fill="#ff4d6d"/><circle class="k" cx="50" cy="58" r="6" fill="#ff4d6d"/>`,
+  donut: `<circle class="k" cx="50" cy="52" r="38" fill="#e8a54b"/><path class="k" fill="#ff8fc7" d="M14 48 Q16 16 50 14 Q84 16 86 48 Q80 40 72 46 Q66 40 58 48 Q50 40 42 48 Q34 40 28 46 Q20 40 14 48Z"/><circle class="k" cx="50" cy="48" r="10" fill="#fff"/><path class="n" d="M30 30 l6 -3 M62 26 l6 3 M52 62 l6 3 M24 54 l6 -2" style="stroke:#fff;stroke-width:4;stroke-linecap:round"/>`,
+  icecream: `<path class="k" fill="#e8a54b" d="M30 50 H70 L50 94Z"/><path class="n" d="M38 60 L58 60 M44 74 L56 74" style="stroke:#26204a;stroke-width:2;opacity:.4"/><circle class="k" cx="50" cy="36" r="26" fill="#ff8fc7"/><path class="k" fill="#ff8fc7" d="M26 46 Q22 58 34 58 Q38 62 44 56 Q52 62 58 56 Q66 62 70 56 Q80 58 74 46Z"/><circle class="k" cx="50" cy="14" r="6" fill="#ff4d6d"/>`,
+  avocado: `<path class="k" fill="#3f8f3a" d="M50 6 C70 6 78 30 84 54 C90 78 72 94 50 94 C28 94 10 78 16 54 C22 30 30 6 50 6Z"/><path class="k" fill="#c6e86b" d="M50 16 C64 16 70 34 74 54 C79 72 66 84 50 84 C34 84 21 72 26 54 C30 34 36 16 50 16Z"/><circle class="k" cx="50" cy="62" r="14" fill="#a0623a"/><circle class="i" cx="43" cy="42" r="0"/>`,
+  cupcake: `<path class="k" fill="#ff8fc7" d="M16 50 Q14 30 34 28 Q34 8 54 10 Q72 12 70 28 Q88 30 84 50Z"/><path class="k" fill="#4cc9f0" d="M16 50 H84 L74 90 H26Z"/><path class="n" d="M38 54 V86 M50 54 V90 M62 54 V86" style="stroke:#26204a;stroke-width:2;opacity:.35"/><circle class="k" cx="52" cy="6" r="6" fill="#ff4d6d"/>`,
+  watermelon: `<path class="k" fill="#3ddc97" d="M6 40 H94 A44 44 0 0 1 6 40Z"/><path class="k" fill="#ff4d6d" d="M13 40 H87 A37 37 0 0 1 13 40Z"/><path class="i" d="M32 52 q3 -5 6 0 q-3 6 -6 0Z M50 60 q3 -5 6 0 q-3 6 -6 0Z M66 50 q3 -5 6 0 q-3 6 -6 0Z"/>`,
+  burger: `<path class="k" fill="#e8a54b" d="M12 44 Q12 12 50 12 Q88 12 88 44Z"/><path class="k" fill="#6bd16b" d="M8 50 Q18 42 28 50 T48 50 T68 50 T92 50 V56 H8Z"/><rect class="k" x="10" y="56" width="80" height="12" rx="6" fill="#7a4a2b"/><path class="k" fill="#ffd23f" d="M14 68 H86 L78 76 L70 68Z"/><path class="k" fill="#e8a54b" d="M12 76 H88 Q88 90 74 90 H26 Q12 90 12 76Z"/>`,
+  cherries: `<path class="n" d="M34 62 Q40 24 62 10 M70 62 Q66 28 62 10" style="stroke:#26204a;stroke-width:8;stroke-linecap:round"/><path class="n" d="M34 62 Q40 24 62 10 M70 62 Q66 28 62 10" style="stroke:#3ddc97;stroke-width:4;stroke-linecap:round"/><circle class="k" cx="30" cy="70" r="18" fill="#e63946"/><circle class="k" cx="70" cy="70" r="18" fill="#e63946"/><path class="n" d="M22 66 Q24 60 30 58" style="stroke:#fff;stroke-width:3;stroke-linecap:round"/>`,
+};
+
+const petals = (n: number, r: number, pr: number, fill: string) =>
+  Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    return `<circle class="k" cx="${(50 + r * Math.cos(a)).toFixed(1)}" cy="${(50 + r * Math.sin(a)).toFixed(1)}" r="${pr}" fill="${fill}"/>`;
+  }).join("");
+
+export const nature: Record<string, string> = {
+  sun: `<polygon class="k" fill="#ffb703" points="${burst(12, 46, 34)}"/><circle class="k" cx="50" cy="50" r="26" fill="#ffd23f"/><circle class="i" cx="42" cy="46" r="3"/><circle class="i" cx="58" cy="46" r="3"/><path class="k n" d="M42 57 Q50 64 58 57"/>`,
+  moon: `<path class="k" fill="#ffd23f" d="M64 8 A42 42 0 1 0 92 64 A34 34 0 0 1 64 8Z"/><circle class="k" cx="38" cy="52" r="6" fill="#ffb703"/><circle class="k" cx="50" cy="74" r="4" fill="#ffb703"/>`,
+  cloud: `<path class="k" fill="#fff" d="M28 78 Q6 78 8 56 Q10 40 28 40 Q30 18 54 18 Q78 18 80 40 Q94 40 94 58 Q94 78 76 78Z"/><path class="n" d="M26 66 Q40 74 60 66" style="stroke:#8ecbff;stroke-width:4;stroke-linecap:round"/>`,
+  rainbow: `<path class="k n" d="M10 80 A40 40 0 0 1 90 80" style="stroke-width:30"/><path class="n" d="M10 80 A40 40 0 0 1 90 80" style="stroke:#ff4d6d;stroke-width:24"/><path class="n" d="M16 80 A34 34 0 0 1 84 80" style="stroke:#ffb703;stroke-width:12"/><path class="n" d="M22 80 A28 28 0 0 1 78 80" style="stroke:#3ddc97;stroke-width:12"/><path class="n" d="M28 80 A22 22 0 0 1 72 80" style="stroke:#4cc9f0;stroke-width:12"/>`,
+  flower: `${petals(6, 22, 15, "#ff8fc7")}<circle class="k" cx="50" cy="50" r="14" fill="#ffd23f"/>`,
+  tree: `<rect class="k" x="43" y="60" width="14" height="30" rx="4" fill="#a0623a"/><circle class="k" cx="50" cy="36" r="28" fill="#3ddc97"/><circle class="k" cx="30" cy="54" r="16" fill="#2bb673"/><circle class="k" cx="70" cy="54" r="16" fill="#2bb673"/><circle class="k" cx="50" cy="48" r="18" fill="#3ddc97"/>`,
+  cactus: `<path class="k" fill="#2bb673" d="M40 90 V30 Q40 10 50 10 Q60 10 60 30 V90Z"/><path class="k" fill="#2bb673" d="M40 60 H28 Q20 60 20 52 V40 Q20 32 27 32 Q33 32 33 40 V50 H40Z"/><path class="k" fill="#2bb673" d="M60 50 H70 Q80 50 80 42 V30 Q80 22 73 22 Q67 22 67 30 V40 H60Z"/><rect class="k" x="28" y="84" width="44" height="10" rx="5" fill="#ff8a3d"/>`,
+  leaf: `<path class="k" fill="#3ddc97" d="M12 88 C8 40 40 8 90 10 C92 58 60 92 12 88Z"/><path class="k n" d="M12 88 Q40 60 70 30"/>`,
+  drop: `<path class="k" fill="#4cc9f0" d="M50 8 C60 28 82 44 82 62 A32 32 0 0 1 18 62 C18 44 40 28 50 8Z"/><path class="n" d="M32 62 Q32 74 44 78" style="stroke:#fff;stroke-width:5;stroke-linecap:round"/>`,
+  snowflake: `<path class="n" d="M50 8V92M14 29L86 71M14 71L86 29" style="stroke:#26204a;stroke-width:13;stroke-linecap:round"/><path class="n" d="M50 8V92M14 29L86 71M14 71L86 29" style="stroke:#8ecbff;stroke-width:7;stroke-linecap:round"/>`,
+  mountain: `<path class="k" fill="#6b7fd7" d="M2 86 L36 26 L56 58 L68 40 L98 86Z"/><path class="k" fill="#fff" d="M36 26 L46 43 L40 40 L36 46 L30 38Z"/>`,
+  mushroom: `<path class="k" fill="#e63946" d="M8 54 Q8 12 50 12 Q92 12 92 54Z"/><path class="k" fill="#fdf2e0" d="M34 54 H66 V76 Q66 90 50 90 Q34 90 34 76Z"/><circle class="w" cx="32" cy="36" r="6"/><circle class="w" cx="58" cy="28" r="7"/><circle class="w" cx="74" cy="42" r="5"/>`,
+  paw: `<ellipse class="k" cx="50" cy="66" rx="22" ry="18" fill="#a0623a"/><ellipse class="k" cx="22" cy="44" rx="9" ry="12" fill="#a0623a"/><ellipse class="k" cx="40" cy="28" rx="9" ry="12" fill="#a0623a"/><ellipse class="k" cx="60" cy="28" rx="9" ry="12" fill="#a0623a"/><ellipse class="k" cx="78" cy="44" rx="9" ry="12" fill="#a0623a"/>`,
+};

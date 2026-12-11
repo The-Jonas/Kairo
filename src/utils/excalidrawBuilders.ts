@@ -33,34 +33,6 @@ export function getViewportCenter(api: ExcalidrawImperativeAPI): { x: number; y:
   return { x: centerX, y: centerY };
 }
 
-export function createStickyNoteElements(
-  x: number,
-  y: number,
-  color: string,
-  placeholder: string
-) {
-  return convertToExcalidrawElements([
-    {
-      type: "rectangle",
-      x: x - 110,
-      y: y - 110,
-      width: 220,
-      height: 220,
-      backgroundColor: color,
-      strokeColor: "#1e293b",
-      strokeWidth: 1,
-      fillStyle: "solid",
-      roughness: 0,
-      roundness: { type: 3 },
-      label: {
-        text: placeholder,
-        fontSize: 18,
-        strokeColor: "#0f172a",
-      },
-    } as never,
-  ]);
-}
-
 export function createFramePresetElement(
   x: number,
   y: number,
@@ -80,15 +52,21 @@ export function createFramePresetElement(
   ]);
 }
 
-export function createStickerElement(x: number, y: number, emoji: string) {
+export function createStickerElement(x: number, y: number, emoji: string, fontSize = 56) {
   return convertToExcalidrawElements([
     {
       type: "text",
-      x: x - 28,
-      y: y - 28,
+      x: x - fontSize / 2,
+      y: y - fontSize / 2,
       text: emoji,
-      fontSize: 56,
+      fontSize,
     } as never,
+  ]);
+}
+
+export function createStickerImageElement(x: number, y: number, size: number, fileId: string) {
+  return convertToExcalidrawElements([
+    { type: "image", x: x - size / 2, y: y - size / 2, width: size, height: size, fileId, status: "saved" } as never,
   ]);
 }
 

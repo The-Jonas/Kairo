@@ -7,11 +7,13 @@ import {
 } from "../utils/drawTools";
 
 interface DrawOverlayProps {
-  mode: "eraser" | "precisionEraser" | "lasso";
+  mode: "eraser" | "precisionEraser" | "strokeEraser" | "lasso";
   api: ExcalidrawImperativeAPI | null;
   viewport: { scrollX: number; scrollY: number; zoom: number };
   onLassoComplete: (selectedIds: string[], additive?: boolean) => void;
   onCancel?: () => void;
+  eraserRadius: number; // screen px
+  eraserColor: string;
 }
 
 interface TrailPoint {
@@ -21,6 +23,56 @@ interface TrailPoint {
 }
 
 const TRAIL_LIFETIME_MS = 280;
+// The hit area of the pen erasers is exactly this circle.
+const CircleCursor: React.FC<{ x: number; y: number; active: boolean; r: number; color: string }> = ({ x, y, active, r, color }) => (
+  <div
+    style={{
+      position: "fixed",
+      left: x - r,
+      top: y - r,
+      width: r * 2,
+      height: r * 2,
+      borderRadius: "50%",
+      boxSizing: "border-box",
+      border: `${r < 5 ? 1 : 1.5}px solid ${color}`,
+      boxShadow: "0 0 0 1px rgba(15,23,42,0.55), inset 0 0 0 1px rgba(15,23,42,0.35)",
+      background: active ? `${color}59` : "transparent",
+      pointerEvents: "none",
+      zIndex: 60,
+    }}
+  >
+    {r < 7 && (
+      // Tiny erasers are hard to see: a faint guide ring + center dot, hit area stays the exact circle.
+      <>
+        <span
+          style={{
+            position: "absolute",
+            left: r - 9,
+            top: r - 9,
+            width: 18,
+            height: 18,
+            borderRadius: "50%",
+            border: "1px dashed rgba(15,23,42,0.55)",
+            boxShadow: "0 0 0 1px rgba(255,255,255,0.7)",
+            boxSizing: "border-box",
+          }}
+        />
+        <span
+          style={{
+            position: "absolute",
+            left: r - 1.5,
+            top: r - 1.5,
+            width: 3,
+            height: 3,
+            borderRadius: "50%",
+            background: "#0f172a",
+            boxShadow: "0 0 0 1px rgba(255,255,255,0.85)",
+          }}
+        />
+      </>
+    )}
+  </div>
+);
 
 const EraserCursor: React.FC<{ x: number; y: number; active: boolean }> = ({
   x,
@@ -132,6 +184,8 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
   viewport,
   onLassoComplete,
   onCancel,
+  eraserRadius,
+  eraserColor,
 }) => {
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [isErasing, setIsErasing] = useState(false);
@@ -146,7 +200,11 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
   const trailPtsRef = useRef<TrailPoint[]>([]);
   const rafRef = useRef<number | null>(null);
 
-  const isEraserMode = mode === "eraser" || mode === "precisionEraser";
+  const isPenEraser = mode === "precisionEraser" || mode === "strokeEraser";
+  const trailWidthRef = useRef(0);
+  trailWidthRef.current = isPenEraser ? eraserRadius * 2 : 0;
+  const trailColorRef = useRef(eraserColor);
+  trailColorRef.current = eraserColor;
 
   const drawTrailFrame = () => {
     const canvas = trailCanvasRef.current;
@@ -184,13 +242,16 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
         const p0 = pts[i - 1];
         const p1 = pts[i];
         const ageRatio = Math.max(0, 1 - (now - p1.time) / TRAIL_LIFETIME_MS);
-        const width = 1.5 + ageRatio * 7.5;
-        const alpha = ageRatio * 0.56;
+        // pen erasers: trail as wide as the erased area so you see exactly what was touched
+        const fixed = trailWidthRef.current;
+        const width = fixed || 1.5 + ageRatio * 7.5;
+        const alpha = fixed ? ageRatio * 0.4 : ageRatio * 0.56;
 
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
-        ctx.strokeStyle = `rgba(156, 163, 175, ${alpha.toFixed(3)})`;
+        ctx.globalAlpha = fixed ? alpha : 1;
+        ctx.strokeStyle = fixed ? trailColorRef.current : `rgba(156, 163, 175, ${alpha.toFixed(3)})`;
         ctx.lineWidth = width;
         ctx.stroke();
       }
@@ -296,6 +357,35 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [mode, onCancel]);
 
+  // The overlay sits on top of the canvas: hand wheel events (Ctrl+wheel zoom, scroll pan) down to it.
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = overlayRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const canvas = document.querySelector<HTMLCanvasElement>("canvas.interactive");
+      if (!canvas) return;
+      e.preventDefault();
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          deltaX: e.deltaX,
+          deltaY: e.deltaY,
+          deltaMode: e.deltaMode,
+          ctrlKey: e.ctrlKey,
+          shiftKey: e.shiftKey,
+          altKey: e.altKey,
+          metaKey: e.metaKey,
+        })
+      );
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [mode]);
+
   const toScene = (clientX: number, clientY: number): [number, number] => {
     if (api) {
       const appState = api.getAppState();
@@ -313,7 +403,51 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
     ];
   };
 
+  // Pen erasers: collect every pointer sample (coalesced = full mouse resolution) and apply them
+  // in ONE scene update per frame, so erasing keeps up with the cursor even at tiny sizes.
+  const eraseQueueRef = useRef<[number, number, number, number][]>([]);
+  const eraseRafRef = useRef<number | null>(null);
+  const eraseCfgRef = useRef({ radiusPx: eraserRadius, whole: mode === "strokeEraser" });
+  eraseCfgRef.current = { radiusPx: eraserRadius, whole: mode === "strokeEraser" };
+
+  const flushErase = () => {
+    eraseRafRef.current = null;
+    const queue = eraseQueueRef.current;
+    eraseQueueRef.current = [];
+    if (!api || queue.length === 0) return;
+    const radius = eraseCfgRef.current.radiusPx / (api.getAppState().zoom?.value || 1);
+    let els = api.getSceneElements() as unknown as RawFreedrawElement[];
+    let changed = false;
+    for (const [x1, y1, x2, y2] of queue) {
+      const res = eraseFreehandAtSegment(els, x1, y1, x2, y2, radius, eraseCfgRef.current.whole);
+      if (res.changed) {
+        els = res.elements;
+        changed = true;
+      }
+    }
+    if (changed) api.updateScene({ elements: els as never });
+  };
+
+  const queueErase = (seg: [number, number, number, number], now = false) => {
+    eraseQueueRef.current.push(seg);
+    if (now) {
+      if (eraseRafRef.current !== null) cancelAnimationFrame(eraseRafRef.current);
+      flushErase();
+    } else if (eraseRafRef.current === null) {
+      eraseRafRef.current = requestAnimationFrame(flushErase);
+    }
+  };
+
+  // Middle mouse button held = hand tool: drag to pan while the eraser/lasso stays selected.
+  const panRef = useRef<[number, number] | null>(null);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button === 1 && api) {
+      e.preventDefault();
+      panRef.current = [e.clientX, e.clientY];
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     if (e.button !== 0 || !api) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     draggingRef.current = true;
@@ -321,15 +455,10 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
     const pt = toScene(e.clientX, e.clientY);
     lastScenePtRef.current = pt;
 
-    if (mode === "precisionEraser") {
+    if (isPenEraser) {
       setIsErasing(true);
       pushTrailPoint(e.clientX, e.clientY);
-      const radius = 16 / (api.getAppState().zoom?.value || viewport.zoom || 1);
-      const current = api.getSceneElements() as unknown as RawFreedrawElement[];
-      const res = eraseFreehandAtSegment(current, pt[0], pt[1], pt[0], pt[1], radius);
-      if (res.changed) {
-        api.updateScene({ elements: res.elements as never });
-      }
+      queueErase([pt[0], pt[1], pt[0], pt[1]], true);
     } else if (mode === "lasso") {
       setIsLassoing(true);
       lastScreenPtRef.current = [e.clientX, e.clientY];
@@ -340,20 +469,31 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     setCursor({ x: e.clientX, y: e.clientY });
+    if (panRef.current && api) {
+      const st = api.getAppState();
+      const z = st.zoom?.value || 1;
+      api.updateScene({
+        appState: {
+          scrollX: st.scrollX + (e.clientX - panRef.current[0]) / z,
+          scrollY: st.scrollY + (e.clientY - panRef.current[1]) / z,
+        },
+      });
+      panRef.current = [e.clientX, e.clientY];
+      return;
+    }
     if (!draggingRef.current || !api) return;
 
     const pt = toScene(e.clientX, e.clientY);
 
-    if (mode === "precisionEraser") {
-      pushTrailPoint(e.clientX, e.clientY);
-      const prev = lastScenePtRef.current || pt;
-      const radius = 16 / (api.getAppState().zoom?.value || viewport.zoom || 1);
-      const current = api.getSceneElements() as unknown as RawFreedrawElement[];
-      const res = eraseFreehandAtSegment(current, prev[0], prev[1], pt[0], pt[1], radius);
-      if (res.changed) {
-        api.updateScene({ elements: res.elements as never });
+    if (isPenEraser) {
+      const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const ev of samples.length ? samples : [e.nativeEvent]) {
+        const q = toScene(ev.clientX, ev.clientY);
+        const prev = lastScenePtRef.current || q;
+        queueErase([prev[0], prev[1], q[0], q[1]]);
+        lastScenePtRef.current = q;
+        pushTrailPoint(ev.clientX, ev.clientY);
       }
-      lastScenePtRef.current = pt;
     } else if (mode === "lasso") {
       const lastScreen = lastScreenPtRef.current;
       if (
@@ -368,11 +508,19 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
   };
 
   const handlePointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    if (panRef.current) {
+      panRef.current = null;
+      if (e && e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      return;
+    }
     if (!draggingRef.current) return;
     if (e && e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     draggingRef.current = false;
+    if (eraseQueueRef.current.length) flushErase();
     setIsErasing(false);
     setIsLassoing(false);
     lastScenePtRef.current = null;
@@ -388,6 +536,7 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
   };
 
   const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    panRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -423,11 +572,15 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
 
   return (
     <div
+      ref={overlayRef}
       style={{
         position: "fixed",
         inset: 0,
         zIndex: 24,
         cursor: "none",
+      }}
+      onMouseDown={(e) => {
+        if (e.button === 1) e.preventDefault(); // no browser auto-scroll circle
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -439,22 +592,15 @@ export const DrawOverlay: React.FC<DrawOverlayProps> = ({
         }
       }}
     >
-      {isEraserMode && (
+      {isPenEraser && (
         <canvas
           ref={trailCanvasRef}
-          style={{
-            position: "fixed",
-            inset: 0,
-            width: "100vw",
-            height: "100vh",
-            pointerEvents: "none",
-          }}
+          style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", pointerEvents: "none" }}
         />
       )}
 
-      {mode === "precisionEraser" && cursor && (
-        <EraserCursor x={cursor.x} y={cursor.y} active={isErasing} />
-      )}
+      {isPenEraser && cursor && <CircleCursor x={cursor.x} y={cursor.y} active={isErasing} r={eraserRadius} color={eraserColor} />}
+
 
       {mode === "lasso" && cursor && (
         <LassoCursor x={cursor.x} y={cursor.y} active={isLassoing} />

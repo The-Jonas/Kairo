@@ -48,6 +48,7 @@ export interface TranslationDictionary {
     view: string;
     resetZoom: string;
     fitToScreen: string;
+    minimap: string;
     zoomIn: string;
     zoomOut: string;
     showDescriptions: string;
@@ -137,6 +138,9 @@ export interface TranslationDictionary {
     eraserDesc: string;
     precisionEraser: string;
     precisionEraserDesc: string;
+    eraserSize: string;
+    strokeEraser: string;
+    strokeEraserDesc: string;
     lasso: string;
     lassoDesc: string;
     strokeWidth: string;
@@ -207,9 +211,46 @@ export interface TranslationDictionary {
   sticky: {
     title: string;
     placeholder: string;
+    pad: string;
+    padTitle: string;
+    padHint: string;
+    color: string;
+    size: string;
+    link: string;
+    linkPrompt: string;
+    alignLeft: string;
+    alignCenter: string;
+    alignRight: string;
+    cornersRound: string;
+    cornersSquare: string;
+    format: string;
+    bold: string;
+    underline: string;
+    strike: string;
+    align: string;
+    alignTop: string;
+    alignMiddle: string;
+    alignBottom: string;
+    list: string;
+    bullets: string;
+    numbers: string;
+    author: string;
+    tag: string;
+    tagPlaceholder: string;
+    tagAdd: string;
+    emoji: string;
+    comment: string;
   };
   stickers: {
     title: string;
+    search: string;
+    tabAll: string;
+    tabStickers: string;
+    tabEmojis: string;
+    empty: string;
+    holdHint: string;
+    packs: string;
+    recent: string;
   };
   elementBar: {
     convertTo: string;
@@ -252,6 +293,7 @@ export interface TranslationDictionary {
     elbow: string;
     curved: string;
     addArrowText: string;
+    enterImage: string;
     arrowheadNone: string;
     arrowheadArrow: string;
     arrowheadTriangle: string;
@@ -348,6 +390,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       fitToScreen: "Enquadrar tudo (Shift+1)",
       zoomIn: "Aumentar zoom",
       zoomOut: "Diminuir zoom",
+      minimap: "Minimapa",
       showDescriptions: "Mostrar dicas das ferramentas",
       uiTheme: "Tema da interface",
       themeLight: "Claro",
@@ -470,10 +513,13 @@ export const translations: Record<Language, TranslationDictionary> = {
       highlighter: "Marca-texto",
       smart: "Smart Drawing",
       smartDesc: "Desenhe à mão livre e converta automaticamente em retângulo, círculo, losango ou linha",
-      eraser: "Borracha geral",
-      eraserDesc: "Apaga o traço inteiro por onde você passar (E)",
+      eraser: "Borracha geral (tudo)",
+      eraserDesc: "Apaga tudo por onde passar: traços, imagens, formas e quadros (E)",
       precisionEraser: "Borracha de precisão",
-      precisionEraserDesc: "Apaga somente o trecho exato onde a borracha passar",
+      precisionEraserDesc: "Apaga só o trecho exato do traço sob o cursor (caneta e marca-texto)",
+      eraserSize: "Tamanho da borracha",
+      strokeEraser: "Borracha de caneta",
+      strokeEraserDesc: "Apaga o traço inteiro de caneta ou marca-texto que tocar. Não mexe em imagens, formas nem quadros",
       lasso: "Laço",
       lassoDesc: "Circule livremente para selecionar apenas os traços e itens dentro da área",
       strokeWidth: "Espessura",
@@ -544,9 +590,46 @@ export const translations: Record<Language, TranslationDictionary> = {
     sticky: {
       title: "Cor da nota adesiva",
       placeholder: "Nova ideia...",
+      pad: "Bloco",
+      padTitle: "Bloco de notas\nadesivas",
+      padHint: "Arraste o bloco para tirar uma nota",
+      color: "Cor da nota",
+      size: "Tamanho da nota adesiva",
+      link: "Inserir link",
+      linkPrompt: "URL do link (vazio remove)",
+      alignLeft: "Alinhar à esquerda",
+      alignCenter: "Centralizar",
+      alignRight: "Alinhar à direita",
+      cornersRound: "Bordas arredondadas",
+      cornersSquare: "Bordas quadradas",
+      format: "Formatação do texto",
+      bold: "Negrito",
+      underline: "Sublinhado",
+      strike: "Tachado",
+      align: "Alinhamento",
+      alignTop: "Alinhar ao topo",
+      alignMiddle: "Centralizar na vertical",
+      alignBottom: "Alinhar embaixo",
+      list: "Lista",
+      bullets: "Lista com pontos",
+      numbers: "Lista numerada",
+      author: "Mostrar autoria",
+      tag: "Adicionar tag",
+      tagPlaceholder: "Nome da tag",
+      tagAdd: "Adicionar",
+      emoji: "Adicionar reação",
+      comment: "Comentar",
     },
     stickers: {
       title: "Escolher sticker",
+      search: "Pesquisar",
+      tabAll: "Tudo",
+      tabStickers: "Adesivos",
+      tabEmojis: "Emojis",
+      empty: "Nenhum sticker encontrado",
+      holdHint: "Clique no quadro para colar · Esc cancela",
+      packs: "Pacotes",
+      recent: "Recentes",
     },
     elementBar: {
       convertTo: "Converter para",
@@ -589,6 +672,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       elbow: "Cotovelo (90°)",
       curved: "Curva",
       addArrowText: "Adicionar texto na seta",
+      enterImage: "Entrar na imagem (apontar para um ponto dentro dela)",
       arrowheadNone: "Nenhum",
       arrowheadArrow: "Seta",
       arrowheadTriangle: "Triângulo",
@@ -683,6 +767,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       fitToScreen: "Fit to screen (Shift+1)",
       zoomIn: "Zoom in",
       zoomOut: "Zoom out",
+      minimap: "Minimap",
       showDescriptions: "Show tool descriptions",
       uiTheme: "UI theme",
       themeLight: "Light",
@@ -805,10 +890,13 @@ export const translations: Record<Language, TranslationDictionary> = {
       highlighter: "Highlighter",
       smart: "Smart Drawing",
       smartDesc: "Sketch freehand and auto-convert into clean rectangles, circles, diamonds, or lines",
-      eraser: "Stroke eraser",
-      eraserDesc: "Erases whole strokes you touch (E)",
+      eraser: "General eraser (everything)",
+      eraserDesc: "Erases anything you touch: strokes, images, shapes and frames (E)",
       precisionEraser: "Precision eraser",
-      precisionEraserDesc: "Erases only the exact part of freehand strokes you drag over",
+      precisionEraserDesc: "Erases only the exact part of a stroke under the cursor (pen and highlighter)",
+      eraserSize: "Eraser size",
+      strokeEraser: "Pen eraser",
+      strokeEraserDesc: "Erases the whole pen or highlighter stroke you touch. Leaves images, shapes and frames alone",
       lasso: "Lasso select",
       lassoDesc: "Draw a freehand loop to select only the strokes and items inside",
       strokeWidth: "Thickness",
@@ -879,9 +967,46 @@ export const translations: Record<Language, TranslationDictionary> = {
     sticky: {
       title: "Sticky note color",
       placeholder: "New idea...",
+      pad: "Pad",
+      padTitle: "Sticky\nnote pad",
+      padHint: "Drag the pad to pull out a note",
+      color: "Note color",
+      size: "Sticky note size",
+      link: "Insert link",
+      linkPrompt: "Link URL (empty removes)",
+      alignLeft: "Align left",
+      alignCenter: "Align center",
+      alignRight: "Align right",
+      cornersRound: "Rounded corners",
+      cornersSquare: "Square corners",
+      format: "Text formatting",
+      bold: "Bold",
+      underline: "Underline",
+      strike: "Strikethrough",
+      align: "Alignment",
+      alignTop: "Align top",
+      alignMiddle: "Align middle",
+      alignBottom: "Align bottom",
+      list: "List",
+      bullets: "Bulleted list",
+      numbers: "Numbered list",
+      author: "Show author",
+      tag: "Add tag",
+      tagPlaceholder: "Tag name",
+      tagAdd: "Add",
+      emoji: "Add reaction",
+      comment: "Comment",
     },
     stickers: {
       title: "Pick a sticker",
+      search: "Search",
+      tabAll: "All",
+      tabStickers: "Stickers",
+      tabEmojis: "Emojis",
+      empty: "No stickers found",
+      holdHint: "Click the board to stick it · Esc cancels",
+      packs: "Packs",
+      recent: "Recent",
     },
     elementBar: {
       convertTo: "Switch shape",
@@ -924,6 +1049,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       elbow: "Elbow (90°)",
       curved: "Curved",
       addArrowText: "Add label to arrow",
+      enterImage: "Enter image (point at a spot inside it)",
       arrowheadNone: "None",
       arrowheadArrow: "Arrow",
       arrowheadTriangle: "Triangle",

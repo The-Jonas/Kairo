@@ -25,6 +25,7 @@ export type DrawPreset =
   | "smart"
   | "eraser"
   | "precisionEraser"
+  | "strokeEraser"
   | "lasso";
 
 export interface DrawSlot {
@@ -36,7 +37,11 @@ export interface DrawSlotsConfig {
   pen: [DrawSlot, DrawSlot, DrawSlot];
   highlighter: [DrawSlot, DrawSlot, DrawSlot];
   smart: [DrawSlot, DrawSlot, DrawSlot];
+  // shared by the precision and pen erasers; width = eraser diameter in px, color = cursor/trail color
+  eraser: [DrawSlot, DrawSlot, DrawSlot];
 }
+
+export type DrawSlotKind = "pen" | "highlighter" | "smart" | "eraser";
 
 export type ShapeSubtool =
   | "rectangle"

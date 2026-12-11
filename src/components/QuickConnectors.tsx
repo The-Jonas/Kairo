@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type { TranslationDictionary } from "../i18n/translations";
 
-type Side = "top" | "right" | "bottom" | "left";
+import type { Side, SimpleEl } from "./quick-connectors/types";
 
 interface QuickConnectorsProps {
   t: TranslationDictionary;
@@ -25,36 +25,6 @@ interface QuickConnectorsProps {
   onArrowEditActiveChange?: (active: boolean) => void;
 }
 
-interface SimpleEl {
-  id: string;
-  type: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  isDeleted?: boolean;
-  locked?: boolean;
-  containerId?: string | null;
-  boundElements?: readonly { id: string; type: string }[] | null;
-  points?: readonly [number, number][];
-  roundness?: { type: number; value?: number } | null;
-  elbowed?: boolean;
-  startBinding?: {
-    elementId: string;
-    focus: number;
-    gap: number;
-    fixedPoint?: [number, number] | null;
-  } | null;
-  endBinding?: {
-    elementId: string;
-    focus: number;
-    gap: number;
-    fixedPoint?: [number, number] | null;
-  } | null;
-  version?: number;
-  versionNonce?: number;
-  updated?: number;
-}
 
 export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
   t,
@@ -344,7 +314,7 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
 
     if (targetSide) {
       // Both ends anchored to element sides -> smooth cubic S/C curve perpendicular to both sides
-      const handle = Math.min(220, Math.max(60, dist * 0.5));
+      const handle = Math.min(130, Math.max(40, dist * 0.4));
       const [tnx, tny] = sideNormal(targetSide);
       const c1: [number, number] = [from[0] + snx * handle, from[1] + sny * handle];
       const c2: [number, number] = [to[0] + tnx * handle, to[1] + tny * handle];
@@ -368,7 +338,7 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
 
     // Free end (dragging from an element into open space) -> true Miro Quadratic arc!
     // Exits perpendicular to sourceSide and sweeps in a single clean arc to the cursor.
-    const handle = Math.min(260, Math.max(45, dist * 0.62));
+    const handle = Math.min(110, Math.max(24, dist * 0.25));
     const q: [number, number] = [from[0] + snx * handle, from[1] + sny * handle];
     // Convert quadratic Q to cubic control points for SVG <path C ...>
     const c1: [number, number] = [
@@ -654,23 +624,35 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
     cursorX: number,
     cursorY: number
   ): { point: [number, number]; fixedPoint: [number, number]; side: Side } => {
+    // Snap to the closest point on the closest edge (not always the edge midpoint, which on
+    // large elements can be hundreds of px from the cursor and made the arrow balloon).
+    // Ratio is clamped away from corners so fixedPointToSide() stays unambiguous; near the
+    // midpoint we snap exactly to it.
+    const MID_SNAP = 14;
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    const rx = clamp((cursorX - el.x) / Math.max(1, el.width), 0.15, 0.85);
+    const ry = clamp((cursorY - el.y) / Math.max(1, el.height), 0.15, 0.85);
+    const snapMid = (r: number, size: number) =>
+      Math.abs((r - 0.5) * size) <= MID_SNAP ? 0.5 : r;
+    const tx = snapMid(rx, el.width);
+    const ty = snapMid(ry, el.height);
     const candidates: {
       point: [number, number];
       fixedPoint: [number, number];
       side: Side;
     }[] = [
-      { point: [el.x + el.width / 2, el.y], fixedPoint: [0.5, 0], side: "top" },
+      { point: [el.x + tx * el.width, el.y], fixedPoint: [tx, 0], side: "top" },
       {
-        point: [el.x + el.width, el.y + el.height / 2],
-        fixedPoint: [1, 0.5],
+        point: [el.x + el.width, el.y + ty * el.height],
+        fixedPoint: [1, ty],
         side: "right",
       },
       {
-        point: [el.x + el.width / 2, el.y + el.height],
-        fixedPoint: [0.5, 1],
+        point: [el.x + tx * el.width, el.y + el.height],
+        fixedPoint: [tx, 1],
         side: "bottom",
       },
-      { point: [el.x, el.y + el.height / 2], fixedPoint: [0, 0.5], side: "left" },
+      { point: [el.x, el.y + ty * el.height], fixedPoint: [0, ty], side: "left" },
     ];
     let best = candidates[0];
     let bestD = Infinity;
@@ -1185,25 +1167,38 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
               zIndex: 32,
             }}
           >
-            <defs>
-              <marker
-                id="kairo-preview-arrowhead"
-                markerWidth="10"
-                markerHeight="7"
-                refX="9"
-                refY="3.5"
-                orient="auto"
-              >
-                <polygon points="0 0, 10 3.5, 0 7" fill={arrowColor} />
-              </marker>
-            </defs>
-            <path
-              d={`M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`}
-              fill="none"
-              stroke={arrowColor}
-              strokeWidth={2.5}
-              markerEnd="url(#kairo-preview-arrowhead)"
-            />
+            {(() => {
+              // Mirror the final Excalidraw arrow: stroke 2 and head 25 are scene units,
+              // so both scale with zoom (otherwise the preview looks tiny vs. the result).
+              const z = viewport.zoom;
+              const dx = x2 - c2x || x2 - x1;
+              const dy = y2 - c2y || y2 - y1;
+              const len = Math.hypot(dx, dy) || 1;
+              const ang = Math.atan2(dy / len, dx / len);
+              const head = 25 * z;
+              const spread = (20 * Math.PI) / 180;
+              const wing = (a: number): string =>
+                `${x2 - head * Math.cos(a)},${y2 - head * Math.sin(a)}`;
+              return (
+                <>
+                  <path
+                    d={`M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`}
+                    fill="none"
+                    stroke={arrowColor}
+                    strokeWidth={2 * z}
+                    strokeLinecap="round"
+                  />
+                  <polyline
+                    points={`${wing(ang - spread)} ${x2},${y2} ${wing(ang + spread)}`}
+                    fill="none"
+                    stroke={arrowColor}
+                    strokeWidth={2 * z}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </>
+              );
+            })()}
             {dragState.hoveredTargetId && (
               <circle cx={x2} cy={y2} r={6} fill={arrowColor} />
             )}

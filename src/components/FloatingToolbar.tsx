@@ -1,4 +1,7 @@
+import { NOTE_COLORS } from "./notes/noteModel";
 import React, { useEffect, useRef, useState } from "react";
+import { StickerPanel } from "./StickerPanel";
+import type { Sticker } from "../data/stickers";
 import {
   MousePointer2,
   Hand,
@@ -19,6 +22,7 @@ import {
   Minus,
   Highlighter,
   Eraser,
+  PenOff,
   Lasso,
   Check,
   Columns3,
@@ -40,8 +44,10 @@ import {
 import type {
   DrawPreset,
   DrawSlot,
+  DrawSlotKind,
   DrawSlotsConfig,
   KairoTool,
+  Language,
   ShapeSubtool,
   ToolbarPosition,
 } from "../types/kairo";
@@ -64,35 +70,28 @@ interface FloatingToolbarProps {
   activeShape: ShapeSubtool;
   drawPreset: DrawPreset;
   drawSlots: DrawSlotsConfig;
-  activeSlotIndex: Record<"pen" | "highlighter" | "smart", 0 | 1 | 2>;
+  activeSlotIndex: Record<DrawSlotKind, 0 | 1 | 2>;
   onSelectTool: (tool: KairoTool) => void;
   onCloseSubmenu: () => void;
   onInsertBlock: (block: BlockType) => void;
   onInsertSticky: (color: string) => void;
+  onInsertStickyPad: (color: string) => void;
   onSelectShape: (shape: ShapeSubtool) => void;
   onSelectDrawPreset: (preset: DrawPreset) => void;
-  onSelectDrawSlot: (kind: "pen" | "highlighter" | "smart", index: 0 | 1 | 2) => void;
+  onSelectDrawSlot: (kind: DrawSlotKind, index: 0 | 1 | 2) => void;
   onUpdateDrawSlot: (
-    kind: "pen" | "highlighter" | "smart",
+    kind: DrawSlotKind,
     index: 0 | 1 | 2,
     patch: Partial<DrawSlot>
   ) => void;
   onSelectFramePreset: (preset: FramePresetOption) => void;
-  onInsertSticker: (emoji: string) => void;
+  language: Language;
+  onInsertSticker: (sticker: Sticker, origin: { x: number; y: number; size: number }) => void;
   onUndo: () => void;
   onRedo: () => void;
 }
 
-const STICKY_COLORS = [
-  "#fef08a",
-  "#fed7aa",
-  "#fecaca",
-  "#fbcfe8",
-  "#ddd6fe",
-  "#bfdbfe",
-  "#bbf7d0",
-  "#e2e8f0",
-];
+const STICKY_COLORS = NOTE_COLORS;
 
 const MIRO_PALETTE = [
   "#fef9c3", "#fde047", "#a16207", "#ffffff", "#fed7aa",
@@ -150,12 +149,6 @@ const PrecisionEraserIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
   </svg>
 );
 
-const STICKERS = [
-  "🚀", "🔥", "💡", "✅", "⭐",
-  "🎯", "📌", "❤️", "👍", "👏",
-  "🎉", "⚡", "🧠", "🛠️", "📊",
-  "💬", "👀", "⚠️", "🏆", "✨",
-];
 
 export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   t,
@@ -172,11 +165,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onCloseSubmenu,
   onInsertBlock,
   onInsertSticky,
+  onInsertStickyPad,
   onSelectShape,
   onSelectDrawPreset,
   onSelectDrawSlot,
   onUpdateDrawSlot,
   onSelectFramePreset,
+  language,
   onInsertSticker,
   onUndo,
   onRedo,
@@ -209,6 +204,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         return <Eraser size={19} />;
       case "precisionEraser":
         return <PrecisionEraserIcon size={19} />;
+      case "strokeEraser":
+        return <PenOff size={19} />;
       case "lasso":
         return <Lasso size={19} />;
       case "pen":
@@ -290,6 +287,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
       icon: <Eraser size={18} />,
     },
     {
+      id: "strokeEraser",
+      label: t.draw.strokeEraser,
+      desc: t.draw.strokeEraserDesc,
+      icon: <PenOff size={18} />,
+    },
+    {
       id: "precisionEraser",
       label: t.draw.precisionEraser,
       desc: t.draw.precisionEraserDesc,
@@ -303,10 +306,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     },
   ];
 
-  const slottedKind: "pen" | "highlighter" | "smart" | null =
+  const slottedKind: DrawSlotKind | null =
     drawPreset === "pen" || drawPreset === "highlighter" || drawPreset === "smart"
       ? drawPreset
-      : null;
+      : drawPreset === "precisionEraser" || drawPreset === "strokeEraser"
+        ? "eraser"
+        : null;
 
   const frameItems: { option: FramePresetOption; label: string; icon: React.ReactNode }[] = [
     { option: { id: "free" }, label: t.frames.freeFrame, icon: <Maximize2 size={16} /> },
@@ -401,6 +406,15 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 />
               ))}
             </div>
+            <button
+              type="button"
+              className="kairo-submenu-item"
+              style={{ marginTop: 6 }}
+              onClick={() => onInsertStickyPad("#fef08a")}
+            >
+              <StickyNote size={16} />
+              <span>{t.sticky.pad}</span>
+            </button>
           </div>
         )}
 
@@ -449,7 +463,9 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   const dotSize =
                     slottedKind === "highlighter"
                       ? Math.max(12, Math.min(22, Math.round(slot.width * 1.1)))
-                      : Math.max(4, Math.min(22, Math.round(slot.width * 1.6)));
+                      : slottedKind === "eraser"
+                        ? Math.max(5, Math.min(22, slot.width + 3))
+                        : Math.max(4, Math.min(22, Math.round(slot.width * 1.6)));
                   return (
                     <button
                       key={slotIdx}
@@ -470,12 +486,15 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                           width: dotSize,
                           height: dotSize,
                           borderRadius: "50%",
-                          background: slot.color,
+                          background: slottedKind === "eraser" ? "transparent" : slot.color,
                           opacity: slottedKind === "highlighter" ? 0.65 : 1,
                           border:
-                            slot.color.toLowerCase() === "#ffffff"
-                              ? "1px solid #94a3b8"
-                              : "none",
+                            slottedKind === "eraser"
+                              ? `2px solid ${slot.color}`
+                              : slot.color.toLowerCase() === "#ffffff"
+                                ? "1px solid #94a3b8"
+                                : "none",
+                          boxSizing: "border-box",
                         }}
                       />
                     </button>
@@ -495,7 +514,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                         color: "var(--kairo-text)",
                       }}
                     >
-                      <span>{t.draw.strokeWidth}</span>
+                      <span>{slottedKind === "eraser" ? t.draw.eraserSize : t.draw.strokeWidth}</span>
                       <span className="kairo-et-popover-badge">
                         {drawSlots[slottedKind][editingSlot].width}px
                       </span>
@@ -503,8 +522,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                     <input
                       type="range"
                       className="kairo-et-range"
-                      min={slottedKind === "highlighter" ? 6 : 1}
-                      max={24}
+                      min={slottedKind === "highlighter" ? 6 : slottedKind === "eraser" ? 2 : 1}
+                      max={slottedKind === "eraser" ? 40 : 24}
                       step={1}
                       value={drawSlots[slottedKind][editingSlot].width}
                       onChange={(e) =>
@@ -614,20 +633,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         )}
 
         {openSubmenu === "stickers" && (
-          <div className="kairo-submenu" style={{ minWidth: 230 }}>
-            <div className="kairo-submenu-title">{t.stickers.title}</div>
-            <div className="kairo-sticker-grid">
-              {STICKERS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  className="kairo-sticker-btn"
-                  onClick={() => onInsertSticker(emoji)}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
+          <div className="kairo-submenu kairo-stk-menu">
+            <StickerPanel
+              t={t.stickers}
+              lang={language === "pt-BR" ? "pt" : "en"}
+              onPick={onInsertSticker}
+            />
           </div>
         )}
       </div>
