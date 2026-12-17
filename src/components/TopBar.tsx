@@ -30,6 +30,7 @@ import {
   LayoutDashboard,
   History,
   BookmarkPlus,
+  Search,
 } from "lucide-react";
 import type {
   GridStyle,
@@ -65,6 +66,8 @@ interface TopBarProps {
   onZoomBy: (factor: number) => void;
   minimapOpen: boolean;
   onToggleMinimap: () => void;
+  searchOpen: boolean;
+  onToggleSearch: () => void;
   onOpenBoards: () => void;
   onOpenHistory: () => void;
   onNewBoard: () => void;
@@ -121,6 +124,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onZoomBy,
   minimapOpen,
   onToggleMinimap,
+  searchOpen,
+  onToggleSearch,
   onOpenBoards,
   onOpenHistory,
   onNewBoard,
@@ -672,24 +677,19 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="kairo-topbar-right">
-        <span className="kairo-saved-badge">
+        <span className="kairo-saved-indicator" title={t.savedLocally} aria-label={t.savedLocally}>
           <span className="kairo-saved-dot" />
-          {t.savedLocally}
         </span>
-        <div className="kairo-topbar-sep" />
-        <div className="kairo-zoom-group">
-          <button type="button" className="kairo-icon-btn" onClick={() => onZoomBy(1 / 1.25)} title={t.menu.zoomOut}>
-            <Minus size={16} />
-          </button>
-          <button type="button" className="kairo-zoom-value" onClick={onResetZoom} title={t.menu.resetZoom}>
-            {zoomPercent}%
-          </button>
-          <button type="button" className="kairo-icon-btn" onClick={() => onZoomBy(1.25)} title={t.menu.zoomIn}>
-            <Plus size={16} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className={`kairo-icon-btn ${searchOpen ? "active" : ""}`}
+          onClick={onToggleSearch}
+          title={`${t.search.buttonTitle} (Ctrl+F)`}
+        >
+          <Search size={15} />
+        </button>
         <button type="button" className="kairo-icon-btn" onClick={onFitToScreen} title={t.menu.fitToScreen}>
-          <Maximize2 size={16} />
+          <Maximize2 size={15} />
         </button>
         <button
           type="button"
@@ -697,8 +697,20 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={onToggleMinimap}
           title={t.menu.minimap}
         >
-          <Map size={17} />
+          <Map size={15} />
         </button>
+        <div className="kairo-topbar-sep" />
+        <div className="kairo-zoom-group">
+          <button type="button" className="kairo-icon-btn" onClick={() => onZoomBy(1 / 1.25)} title={t.menu.zoomOut}>
+            <Minus size={15} />
+          </button>
+          <button type="button" className="kairo-zoom-value" onClick={onResetZoom} title={t.menu.resetZoom}>
+            {zoomPercent}%
+          </button>
+          <button type="button" className="kairo-icon-btn" onClick={() => onZoomBy(1.25)} title={t.menu.zoomIn}>
+            <Plus size={15} />
+          </button>
+        </div>
         <div className="kairo-topbar-sep" />
         <button
           type="button"
@@ -706,16 +718,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={onToggleUiTheme}
           title={`${t.menu.uiTheme}: ${uiTheme === "dark" ? t.menu.themeDark : t.menu.themeLight}`}
         >
-          {uiTheme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+          {uiTheme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
         </button>
         <button
           type="button"
-          className="kairo-pill-btn"
+          className="kairo-icon-btn"
           onClick={() => onLanguageChange(language === "pt-BR" ? "en" : "pt-BR")}
-          title={t.menu.language}
+          title={`${t.menu.language}: ${language === "pt-BR" ? "PT-BR" : "EN"}`}
         >
-          <Globe size={14} />
-          {language === "pt-BR" ? "PT-BR" : "EN"}
+          <Globe size={15} />
         </button>
       </div>
     </>

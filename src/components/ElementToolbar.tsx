@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { FileSearch, FileText, Network, RotateCw } from "lucide-react";
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { buildToolbarCtx } from "./element-toolbar/buildToolbarCtx";
 import { ArrowControls } from "./element-toolbar/ArrowControls";
 import { ConvertShapeControls } from "./element-toolbar/ConvertShapeControls";
@@ -8,6 +10,9 @@ import { ShapeStrokeControls } from "./element-toolbar/ShapeStrokeControls";
 import { TextControls } from "./element-toolbar/TextControls";
 import { NoteControls } from "./notes/NoteControls";
 import { getNoteSelection, type NoteEl } from "./notes/noteModel";
+import { convertElementToCard, isInvestigationCard } from "./investigation/cardModel";
+import { hasConnections, type GraphEl } from "../utils/connectionGraph";
+import { radToDegNormalized } from "../utils/rotation";
 import type { ElementToolbarProps, OpenPopover } from "./element-toolbar/shared";
 
 export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
@@ -41,10 +46,13 @@ export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
   }, [selectedIds.join(",")]);
 
   void props.sceneTick;
+  const liveEls = props.api ? (props.api.getSceneElements() as unknown as (NoteEl & GraphEl)[]) : [];
   const noteSel = props.api
-    ? getNoteSelection(props.api.getSceneElements() as unknown as NoteEl[], selectedIds)
+    ? getNoteSelection(liveEls, selectedIds)
     : null;
   if (props.api && noteSel) {
+    const primaryNote = noteSel.targets[0];
+    const noteHasConn = Boolean(primaryNote && hasConnections(liveEls, primaryNote.id));
     return (
       <div
         ref={barRef}
@@ -52,6 +60,19 @@ export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <NoteControls t={props.t} api={props.api} kind={noteSel.kind} targets={noteSel.targets} onAddComment={props.onAddCommentAt ?? (() => {})} />
+        {noteHasConn && props.onFocusConnections && primaryNote && (
+          <>
+            <div className="kairo-et-sep" />
+            <button
+              type="button"
+              className={`kairo-et-btn ${props.focusActive ? "active" : ""}`}
+              onClick={() => props.onFocusConnections?.(primaryNote.id)}
+              title={props.t.investigation.focusConnections}
+            >
+              <Network size={15} />
+            </button>
+          </>
+        )}
       </div>
     );
   }
@@ -65,17 +86,106 @@ export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
   });
   if (!ctx) return null;
 
+  const primary = ctx.primaryAny;
+  const primaryIsCard = isInvestigationCard(primary);
+  const canConvertToCard =
+    ctx.selectedElements.length === 1 &&
+    !primaryIsCard &&
+    (primary.type === "rectangle" || primary.type === "ellipse" || primary.type === "diamond");
+  const primaryHasConn = Boolean(props.api && hasConnections(liveEls, primary.id));
+  const primaryAngleDeg = radToDegNormalized(primary.angle ?? 0);
+  const handleResetAngle = () => {
+    if (!props.api) return;
+    const targetIds = new Set(ctx.selectedElements.map((e) => e.id));
+    const next = ctx.allElements.map((el) =>
+      targetIds.has(el.id) || (el.containerId && targetIds.has(el.containerId))
+        ? {
+            ...el,
+            angle: 0,
+            version: (el.version || 0) + 1,
+            versionNonce: Math.floor(Math.random() * 2_000_000_000),
+            updated: Date.now(),
+          }
+        : el
+    );
+    props.api.updateScene({
+      elements: next as never,
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  };
+
   return (
     <div
       ref={barRef}
       className={`kairo-element-toolbar ${toolbarAtTop ? "below-top-dock" : ""}`}
       onMouseDown={(e) => e.stopPropagation()}
     >
+      {primaryIsCard && props.onOpenCardDetails && (
+        <>
+          <button
+            type="button"
+            className="kairo-et-btn kairo-et-card-btn"
+            onClick={() => props.onOpenCardDetails?.(primary.id)}
+            title={props.t.investigation.openDetails}
+          >
+            <FileText size={15} />
+            <span>{props.t.investigation.detailsBtn}</span>
+          </button>
+          <div className="kairo-et-sep" />
+        </>
+      )}
+
+      {canConvertToCard && props.api && props.onOpenCardDetails && (
+        <>
+          <button
+            type="button"
+            className="kairo-et-btn"
+            onClick={() => {
+              convertElementToCard(props.api!, primary.id);
+              props.onOpenCardDetails?.(primary.id);
+            }}
+            title={props.t.investigation.convertToCard}
+          >
+            <FileSearch size={15} />
+          </button>
+          <div className="kairo-et-sep" />
+        </>
+      )}
+
+      {primaryHasConn && props.onFocusConnections && (
+        <>
+          <button
+            type="button"
+            className={`kairo-et-btn ${props.focusActive ? "active" : ""}`}
+            onClick={() => props.onFocusConnections?.(primary.id)}
+            title={props.t.investigation.focusConnections}
+          >
+            <Network size={15} />
+          </button>
+          <div className="kairo-et-sep" />
+        </>
+      )}
+
       <ImageControls ctx={ctx} />
       <ArrowControls ctx={ctx} />
       <ConvertShapeControls ctx={ctx} />
       <TextControls ctx={ctx} />
       <ShapeStrokeControls ctx={ctx} />
+
+      {primaryAngleDeg !== 0 && (
+        <>
+          <div className="kairo-et-sep" />
+          <button
+            type="button"
+            className="kairo-et-btn kairo-et-angle-reset"
+            onClick={handleResetAngle}
+            title="0°"
+          >
+            <RotateCw size={13} />
+            <span>{primaryAngleDeg}°</span>
+          </button>
+        </>
+      )}
 
       <div className="kairo-et-sep" />
 

@@ -35,9 +35,11 @@ export type AnyElement = {
   y: number;
   width: number;
   height: number;
+  angle?: number;
   version: number;
   versionNonce: number;
   updated?: number;
+  customData?: Record<string, unknown>;
 };
 
 export const TEXT_AND_STROKE_COLORS = [
@@ -227,10 +229,14 @@ export interface ElementToolbarProps {
   sceneTick: number;
   onStartCropImage?: (imageId: string) => void;
   onAddCommentAt?: (sceneX: number, sceneY: number) => void;
+  onOpenCardDetails?: (cardId: string) => void;
+  onFocusConnections?: (elementId: string) => void;
+  focusActive?: boolean;
+  onSyncRichTextLayers?: (direction: "back" | "backward" | "forward" | "front", ids: readonly string[]) => void;
 }
 
 export type OpenPopover =
-  | "convert" | "arrowStart" | "arrowEnd" | "lineType" | "textColor" | "textAlign"
+  | "convert" | "arrowStart" | "arrowEnd" | "lineType" | "textFontSize" | "textColor" | "textAlign"
   | "textLists" | "textLineHeight" | "textHighlight" | "textBorder" | "strokeColor"
   | "fillColor" | "imageInfo" | "more" | null;
 

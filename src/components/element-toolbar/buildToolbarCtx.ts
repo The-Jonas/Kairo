@@ -10,7 +10,7 @@ import { toggleEnterImage, type AEl } from "../../utils/arrowAnchors";
 import type { ElementToolbarProps, ToolbarUi } from "./shared";
 
 export function buildToolbarCtx(props: ElementToolbarProps, ui: ToolbarUi) {
-  const { t, api, selectedIds, sceneTick, onStartCropImage, onAddCommentAt } = props;
+  const { t, api, selectedIds, sceneTick, onStartCropImage, onAddCommentAt, onSyncRichTextLayers } = props;
   const { openPopover, setOpenPopover, naturalDims, setNaturalDims, replaceImgInputRef } = ui;
 
   if (!api || selectedIds.length === 0) return null;
@@ -785,6 +785,7 @@ export function buildToolbarCtx(props: ElementToolbarProps, ui: ToolbarUi) {
       elements: finalized as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
+    onSyncRichTextLayers?.(direction, selectedIds);
   };
 
   return {

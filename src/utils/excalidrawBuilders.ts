@@ -1,10 +1,15 @@
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { Language } from "../types/kairo";
+import {
+  createInvestigationCardElements,
+  type CardCategory,
+  type CardStatus,
+} from "../components/investigation/cardModel";
 
 export interface TemplateDefinition {
   id: string;
-  category: "agile" | "design" | "strategy" | "planning";
+  category: "investigation" | "agile" | "design" | "strategy" | "planning";
   name: Record<Language, string>;
   description: Record<Language, string>;
   accent: string;
@@ -12,6 +17,8 @@ export interface TemplateDefinition {
 }
 
 export type BlockType =
+  | "clueCard"
+  | "roomGrid"
   | "kanban"
   | "table"
   | "timeline"
@@ -78,6 +85,52 @@ export function buildBlockElements(
 ) {
   const isPt = lang === "pt-BR";
   switch (blockType) {
+    case "clueCard": {
+      return createInvestigationCardElements(originX, originY, {
+        title: isPt ? "Nova Pista" : "New Clue",
+        category: "clue",
+        status: "open",
+        tags: [isPt ? "pista" : "clue"],
+      });
+    }
+
+    case "roomGrid": {
+      const size = 3;
+      const cell = 136;
+      const gap = 10;
+      const cols = ["A", "B", "C"];
+      const startX = originX - (size * (cell + gap)) / 2;
+      const startY = originY - (size * (cell + gap)) / 2;
+      const items: unknown[] = [];
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const rank = size - r;
+          const isStart = r === size - 1 && c === 1;
+          items.push({
+            type: "rectangle",
+            x: startX + c * (cell + gap),
+            y: startY + r * (cell + gap),
+            width: cell,
+            height: cell,
+            backgroundColor: isStart ? "#dbeafe" : "#f8fafc",
+            strokeColor: isStart ? "#2563eb" : "#64748b",
+            strokeWidth: isStart ? 2 : 1.5,
+            fillStyle: "solid",
+            roughness: 0,
+            roundness: { type: 3 },
+            label: {
+              text: isStart
+                ? `${cols[c]}${rank}\n${isPt ? "Entrada" : "Entrance"}`
+                : `${cols[c]}${rank}`,
+              fontSize: 15,
+              strokeColor: "#0f172a",
+            },
+          });
+        }
+      }
+      return convertToExcalidrawElements(items as never);
+    }
+
     case "kanban": {
       const cols = isPt
         ? ["A Fazer", "Em Progresso", "Concluído"]
@@ -747,7 +800,526 @@ export function buildBlockElements(
   }
 }
 
+type CardSpec = {
+  key: string;
+  dx: number;
+  dy: number;
+  title: string;
+  category: CardCategory;
+  status: CardStatus;
+  tags: string[];
+  code?: string;
+  notes?: string;
+  spoiler?: boolean;
+  width?: number;
+  height?: number;
+};
+
+type EdgeSpec = { from: string; to: string; label?: string; color?: string };
+
+function buildConnectedCards(
+  originX: number,
+  originY: number,
+  cards: CardSpec[],
+  edges: EdgeSpec[]
+): unknown[] {
+  const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const idByKey = new Map<string, string>();
+  const boxByKey = new Map<string, { cx: number; cy: number; w: number; h: number }>();
+  const all: Record<string, unknown>[] = [];
+
+  for (const c of cards) {
+    const id = `kcard-${c.key}-${stamp}`;
+    idByKey.set(c.key, id);
+    const w = c.width ?? 250;
+    const h = c.height ?? 132;
+    const cx = originX + c.dx;
+    const cy = originY + c.dy;
+    boxByKey.set(c.key, { cx, cy, w, h });
+    const created = createInvestigationCardElements(cx, cy, {
+      id,
+      title: c.title,
+      category: c.category,
+      status: c.status,
+      tags: c.tags,
+      code: c.code,
+      notes: c.notes,
+      spoiler: c.spoiler,
+      width: w,
+      height: h,
+    }) as unknown as Record<string, unknown>[];
+    all.push(...created);
+  }
+
+  for (const e of edges) {
+    const fromId = idByKey.get(e.from);
+    const toId = idByKey.get(e.to);
+    const fromBox = boxByKey.get(e.from);
+    const toBox = boxByKey.get(e.to);
+    if (!fromId || !toId || !fromBox || !toBox) continue;
+
+    const dx = toBox.cx - fromBox.cx;
+    const dy = toBox.cy - fromBox.cy;
+    const startX = fromBox.cx + (Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) * (fromBox.w / 2) : 0);
+    const startY = fromBox.cy + (Math.abs(dx) <= Math.abs(dy) ? Math.sign(dy) * (fromBox.h / 2) : 0);
+    const endX = toBox.cx - (Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) * (toBox.w / 2) : 0);
+    const endY = toBox.cy - (Math.abs(dx) <= Math.abs(dy) ? Math.sign(dy) * (toBox.h / 2) : 0);
+
+    const arrowEls = convertToExcalidrawElements([
+      {
+        type: "arrow",
+        x: startX,
+        y: startY,
+        width: endX - startX,
+        height: endY - startY,
+        strokeColor: e.color ?? "#e11d48",
+        strokeWidth: 2,
+        roughness: 0,
+        endArrowhead: "arrow",
+        ...(e.label ? { label: { text: e.label, fontSize: 13, strokeColor: "#9f1239" } } : {}),
+      } as never,
+    ]) as unknown as Record<string, unknown>[];
+
+    const arrow = arrowEls[0];
+    if (!arrow) continue;
+    arrow.startBinding = { elementId: fromId, focus: 0, gap: 6 };
+    arrow.endBinding = { elementId: toId, focus: 0, gap: 6 };
+
+    for (const el of all) {
+      if (el.id === fromId || el.id === toId) {
+        const prev = Array.isArray(el.boundElements) ? el.boundElements : [];
+        el.boundElements = [...prev, { id: arrow.id, type: "arrow" }];
+      }
+    }
+    all.push(...arrowEls);
+  }
+
+  return all;
+}
+
+function buildInvestigationWallTemplate(originX: number, originY: number, lang: Language): unknown[] {
+  const isPt = lang === "pt-BR";
+  const cards: CardSpec[] = isPt
+    ? [
+        {
+          key: "mystery",
+          dx: 0,
+          dy: -200,
+          title: "Mistério Central:\nPorta da Sala 46",
+          category: "theory",
+          status: "investigating",
+          tags: ["principal", "final"],
+          notes: "Objetivo principal da investigação. Conectar todas as salas, senhas e pistas que levam à abertura.",
+        },
+        {
+          key: "room",
+          dx: -340,
+          dy: 30,
+          title: "Biblioteca (Ala Oeste)",
+          category: "room",
+          status: "confirmed",
+          tags: ["mapa", "livros"],
+          code: "B3",
+          notes: "Livro com páginas rasgadas menciona uma alavanca escondida atrás de um quadro.",
+        },
+        {
+          key: "clue",
+          dx: 0,
+          dy: 30,
+          title: "Bilhete no Relógio",
+          category: "clue",
+          status: "investigating",
+          tags: ["horário", "símbolo"],
+          notes: "Ponteiros parados em 04:15. Pode corresponder à ordem dos quadros no corredor.",
+        },
+        {
+          key: "code",
+          dx: 340,
+          dy: 30,
+          title: "Senha do Cofre",
+          category: "code",
+          status: "open",
+          tags: ["cofre", "números"],
+          code: "0415?",
+          notes: "Testar na próxima run dentro do Escritório.",
+        },
+        {
+          key: "item",
+          dx: -180,
+          dy: 240,
+          title: "Chave de Latão",
+          category: "item",
+          status: "confirmed",
+          tags: ["chave", "inventário"],
+          notes: "Encontrada na despensa. Abre a gaveta trancada.",
+        },
+        {
+          key: "suspect",
+          dx: 180,
+          dy: 240,
+          title: "Anotação do Mordomo",
+          category: "suspect",
+          status: "open",
+          tags: ["carta", "diário"],
+          notes: "Cita que apenas 3 símbolos são verdadeiros.",
+        },
+      ]
+    : [
+        {
+          key: "mystery",
+          dx: 0,
+          dy: -200,
+          title: "Core Mystery:\nRoom 46 Door",
+          category: "theory",
+          status: "investigating",
+          tags: ["main", "endgame"],
+          notes: "Main investigation goal. Link every room, cipher, and clue required to unlock it.",
+        },
+        {
+          key: "room",
+          dx: -340,
+          dy: 30,
+          title: "West Wing Library",
+          category: "room",
+          status: "confirmed",
+          tags: ["map", "books"],
+          code: "B3",
+          notes: "Torn book pages mention a hidden lever behind a portrait.",
+        },
+        {
+          key: "clue",
+          dx: 0,
+          dy: 30,
+          title: "Clock Note",
+          category: "clue",
+          status: "investigating",
+          tags: ["time", "symbol"],
+          notes: "Hands stopped at 04:15. Might match painting order in the hall.",
+        },
+        {
+          key: "code",
+          dx: 340,
+          dy: 30,
+          title: "Safe Passcode",
+          category: "code",
+          status: "open",
+          tags: ["safe", "digits"],
+          code: "0415?",
+          notes: "Test on the next run inside the Study.",
+        },
+        {
+          key: "item",
+          dx: -180,
+          dy: 240,
+          title: "Brass Key",
+          category: "item",
+          status: "confirmed",
+          tags: ["key", "inventory"],
+          notes: "Found in the pantry. Unlocks the sealed drawer.",
+        },
+        {
+          key: "suspect",
+          dx: 180,
+          dy: 240,
+          title: "Butler's Entry",
+          category: "suspect",
+          status: "open",
+          tags: ["letter", "journal"],
+          notes: "Claims only 3 of the wall symbols are genuine.",
+        },
+      ];
+
+  const edges: EdgeSpec[] = [
+    { from: "room", to: "mystery", label: isPt ? "menciona" : "mentions" },
+    { from: "clue", to: "mystery", label: isPt ? "liga a" : "links to" },
+    { from: "clue", to: "code", label: isPt ? "gera senha?" : "yields code?" },
+    { from: "item", to: "room", label: isPt ? "abre" : "unlocks" },
+    { from: "suspect", to: "clue", label: isPt ? "confirma?" : "confirms?" },
+  ];
+
+  return buildConnectedCards(originX, originY, cards, edges);
+}
+
+function buildMansionGridTemplate(originX: number, originY: number, lang: Language): unknown[] {
+  const isPt = lang === "pt-BR";
+  const cols = ["A", "B", "C", "D", "E"];
+  const rows = 5;
+  const cell = 128;
+  const gap = 10;
+  const gridX = originX - 420;
+  const gridY = originY - (rows * (cell + gap)) / 2;
+  const items: unknown[] = [
+    {
+      type: "text",
+      x: gridX,
+      y: gridY - 46,
+      text: isPt ? "Mapa da Mansão (5×5) — Coordenadas A1–E5" : "Mansion Floor Grid (5×5) — Coordinates A1–E5",
+      fontSize: 22,
+      strokeColor: "#0f172a",
+    },
+  ];
+
+  for (let r = 0; r < rows; r++) {
+    const rank = rows - r;
+    for (let c = 0; c < cols.length; c++) {
+      const isTarget = r === 0 && c === 2;
+      const isEntrance = r === rows - 1 && c === 2;
+      const bg = isTarget ? "#fef3c7" : isEntrance ? "#dbeafe" : "#ffffff";
+      const stroke = isTarget ? "#d97706" : isEntrance ? "#2563eb" : "#94a3b8";
+      const label = isTarget
+        ? `${cols[c]}${rank}\n${isPt ? "Antecâmara" : "Antechamber"}`
+        : isEntrance
+          ? `${cols[c]}${rank}\n${isPt ? "Entrada" : "Entrance Hall"}`
+          : `${cols[c]}${rank}`;
+      items.push({
+        type: "rectangle",
+        x: gridX + c * (cell + gap),
+        y: gridY + r * (cell + gap),
+        width: cell,
+        height: cell,
+        backgroundColor: bg,
+        strokeColor: stroke,
+        strokeWidth: isTarget || isEntrance ? 2.5 : 1.5,
+        fillStyle: "solid",
+        roughness: 0,
+        roundness: { type: 3 },
+        label: { text: label, fontSize: 14, strokeColor: "#0f172a" },
+      });
+    }
+  }
+
+  const baseEls = convertToExcalidrawElements(items as never);
+  const sideCards = buildConnectedCards(
+    originX + 430,
+    originY,
+    isPt
+      ? [
+          {
+            key: "roomNote",
+            dx: 0,
+            dy: -180,
+            title: "Regra de Draft / Portas",
+            category: "room",
+            status: "investigating",
+            tags: ["salas", "regras"],
+            code: "C1→C5",
+            notes: "Anote aqui condições especiais de salas (ex.: só aparece nos cantos, precisa de gema, gira portas).",
+          },
+          {
+            key: "codeNote",
+            dx: 0,
+            dy: 0,
+            title: "Códigos Encontrados",
+            category: "code",
+            status: "open",
+            tags: ["senhas"],
+            code: "—",
+            notes: "Guarde senhas de cofres, terminais e cadeados.",
+          },
+          {
+            key: "itemNote",
+            dx: 0,
+            dy: 180,
+            title: "Itens & Chaves da Run",
+            category: "item",
+            status: "open",
+            tags: ["inventário"],
+            notes: "Rastreie chaves especiais, combinações da oficina e itens permanentes.",
+          },
+        ]
+      : [
+          {
+            key: "roomNote",
+            dx: 0,
+            dy: -180,
+            title: "Room Drafting Rules",
+            category: "room",
+            status: "investigating",
+            tags: ["rooms", "rules"],
+            code: "C1→C5",
+            notes: "Track room placement rules (corners only, gem cost, door orientations).",
+          },
+          {
+            key: "codeNote",
+            dx: 0,
+            dy: 0,
+            title: "Discovered Codes",
+            category: "code",
+            status: "open",
+            tags: ["ciphers"],
+            code: "—",
+            notes: "Store safe combinations, terminal passwords, and padlocks.",
+          },
+          {
+            key: "itemNote",
+            dx: 0,
+            dy: 180,
+            title: "Run Items & Keys",
+            category: "item",
+            status: "open",
+            tags: ["inventory"],
+            notes: "Track special keys, workshop combos, and permanent unlocks.",
+          },
+        ],
+    []
+  );
+
+  return [...baseEls, ...sideCards];
+}
+
+function buildCipherTrackerTemplate(originX: number, originY: number, lang: Language): unknown[] {
+  const isPt = lang === "pt-BR";
+  const headers = isPt
+    ? ["Local / Sala", "Pista / Símbolo", "Código", "Status"]
+    : ["Location / Room", "Clue / Symbol", "Code", "Status"];
+  const colW = 190;
+  const rowH = 54;
+  const startX = originX - (headers.length * colW) / 2;
+  const startY = originY - 260;
+  const tableItems: unknown[] = [];
+
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < headers.length; c++) {
+      const isHeader = r === 0;
+      tableItems.push({
+        type: "rectangle",
+        x: startX + c * colW,
+        y: startY + r * rowH,
+        width: colW,
+        height: rowH,
+        backgroundColor: isHeader ? "#fce7f3" : "#ffffff",
+        strokeColor: isHeader ? "#db2777" : "#94a3b8",
+        fillStyle: "solid",
+        roughness: 0,
+        label: {
+          text: isHeader
+            ? headers[c]
+            : c === 0
+              ? `${isPt ? "Sala" : "Room"} #${r}`
+              : c === 3
+                ? isPt ? "Em aberto" : "Open"
+                : "—",
+          fontSize: 14,
+          strokeColor: "#0f172a",
+        },
+      });
+    }
+  }
+
+  const tableEls = convertToExcalidrawElements(tableItems as never);
+  const cards = buildConnectedCards(
+    originX,
+    originY + 140,
+    isPt
+      ? [
+          {
+            key: "c1",
+            dx: -300,
+            dy: 0,
+            title: "Cifra de Quadros",
+            category: "code",
+            status: "investigating",
+            tags: ["cifra", "letras"],
+            code: "A-?-?-E",
+            notes: "Compare o par de quadros de cada sala para extrair a letra faltante.",
+          },
+          {
+            key: "c2",
+            dx: 0,
+            dy: 0,
+            title: "Hipótese da Frase",
+            category: "theory",
+            status: "open",
+            tags: ["teoria"],
+            notes: "Juntar as letras por fileira da mansão.",
+          },
+          {
+            key: "c3",
+            dx: 300,
+            dy: 0,
+            title: "Prova Confirmada",
+            category: "clue",
+            status: "confirmed",
+            tags: ["validado"],
+            notes: "Confirmado no cofre da sala principal.",
+          },
+        ]
+      : [
+          {
+            key: "c1",
+            dx: -300,
+            dy: 0,
+            title: "Painting Cipher",
+            category: "code",
+            status: "investigating",
+            tags: ["cipher", "letters"],
+            code: "A-?-?-E",
+            notes: "Compare painting pairs in each room to extract the missing letter.",
+          },
+          {
+            key: "c2",
+            dx: 0,
+            dy: 0,
+            title: "Phrase Hypothesis",
+            category: "theory",
+            status: "open",
+            tags: ["theory"],
+            notes: "Combine letters row by row across the grid.",
+          },
+          {
+            key: "c3",
+            dx: 300,
+            dy: 0,
+            title: "Confirmed Proof",
+            category: "clue",
+            status: "confirmed",
+            tags: ["verified"],
+            notes: "Verified against the main room safe.",
+          },
+        ],
+    [
+      { from: "c1", to: "c2", label: isPt ? "forma" : "forms" },
+      { from: "c3", to: "c2", label: isPt ? "valida" : "validates", color: "#059669" },
+    ]
+  );
+
+  return [...tableEls, ...cards];
+}
+
 export const KAIRO_TEMPLATES: TemplateDefinition[] = [
+  {
+    id: "investigation-wall",
+    category: "investigation",
+    name: { "pt-BR": "Mural de Investigação", en: "Investigation Evidence Wall" },
+    description: {
+      "pt-BR": "Cartões de pista, salas, códigos e teorias já conectados por linhas de investigação.",
+      en: "Clue, room, cipher, and theory cards pre-linked with red investigation threads.",
+    },
+    accent: "#e11d48",
+    build: (x, y, lang) => buildInvestigationWallTemplate(x, y, lang),
+  },
+  {
+    id: "room-grid-mansion",
+    category: "investigation",
+    name: { "pt-BR": "Mapa de Mansão 5×5 (Puzzle)", en: "5×5 Mansion Room Grid (Puzzle)" },
+    description: {
+      "pt-BR": "Grade de salas estilo Blue Prince (A1–E5) com entrada, antecâmara e cartões de apoio.",
+      en: "Blue Prince-style room grid (A1–E5) with entrance, antechamber, and side tracking cards.",
+    },
+    accent: "#0284c7",
+    build: (x, y, lang) => buildMansionGridTemplate(x, y, lang),
+  },
+  {
+    id: "cipher-theory-tracker",
+    category: "investigation",
+    name: { "pt-BR": "Rastreador de Códigos & Teorias", en: "Cipher & Theory Tracker" },
+    description: {
+      "pt-BR": "Tabela de cifras/senhas + cartões de hipóteses ligados a provas confirmadas.",
+      en: "Cipher & password table paired with connected hypothesis and proof cards.",
+    },
+    accent: "#db2777",
+    build: (x, y, lang) => buildCipherTrackerTemplate(x, y, lang),
+  },
   {
     id: "kanban-sprint",
     category: "agile",

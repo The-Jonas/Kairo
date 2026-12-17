@@ -85,6 +85,7 @@ export interface TranslationDictionary {
   connectors: {
     dragOrClick: string;
     onlyArrow: string;
+    addClueCard: string;
     addText: string;
     addSticky: string;
     addRect: string;
@@ -107,6 +108,8 @@ export interface TranslationDictionary {
     applyCrop: string;
     cancelCrop: string;
     resetOriginal: string;
+    mirrorCrop: string;
+    mirrorCropHint: string;
     presetFree: string;
     presetCircle: string;
     presetSquare: string;
@@ -165,6 +168,8 @@ export interface TranslationDictionary {
   };
   insertBlocks: {
     title: string;
+    clueCard: { name: string; desc: string };
+    roomGrid: { name: string; desc: string };
     kanban: { name: string; desc: string };
     table: { name: string; desc: string };
     timeline: { name: string; desc: string };
@@ -193,6 +198,7 @@ export interface TranslationDictionary {
     categories: {
       all: string;
       mine: string;
+      investigation: string;
       agile: string;
       design: string;
       strategy: string;
@@ -328,6 +334,79 @@ export interface TranslationDictionary {
       classic: string;
     };
   };
+  investigation: {
+    drawerTitle: string;
+    newCardTitle: string;
+    untitledCard: string;
+    detailsBtn: string;
+    openDetails: string;
+    convertToCard: string;
+    centerCard: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    categoryLabel: string;
+    statusLabel: string;
+    codeLabel: string;
+    codePlaceholder: string;
+    copyCode: string;
+    tagsLabel: string;
+    tagPlaceholder: string;
+    addTag: string;
+    notesLabel: string;
+    notesPlaceholder: string;
+    hasNotes: string;
+    spoilerToggle: string;
+    revealSpoiler: string;
+    hideSpoiler: string;
+    connectionsLabel: string;
+    noConnections: string;
+    focusConnections: string;
+    focusModeTitle: string;
+    nodesCount: string;
+    linksCount: string;
+    depthDirect: string;
+    depthChain: string;
+    fitChain: string;
+    exitFocus: string;
+    categories: {
+      clue: string;
+      theory: string;
+      room: string;
+      code: string;
+      suspect: string;
+      item: string;
+    };
+    statuses: {
+      open: string;
+      investigating: string;
+      confirmed: string;
+      discarded: string;
+    };
+  };
+  search: {
+    buttonTitle: string;
+    placeholder: string;
+    scopeAll: string;
+    scopeCards: string;
+    scopeNotes: string;
+    scopeText: string;
+    scopeComments: string;
+    allCategories: string;
+    allStatuses: string;
+    empty: string;
+    keyboardHint: string;
+  };
+  inspector: {
+    title: string;
+    selectHint: string;
+    collapse: string;
+    expand: string;
+    layerFront: string;
+    layerBack: string;
+    kindImage: string;
+    kindCard: string;
+    kindElement: string;
+  };
   status: {
     exportedPdf: string;
     exportedPng: string;
@@ -425,6 +504,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     connectors: {
       dragOrClick: "Arraste para conectar ou clique para criar seta",
       onlyArrow: "Só a seta",
+      addClueCard: "Cartão de Pista",
       addText: "Texto",
       addSticky: "Nota adesiva",
       addRect: "Retângulo",
@@ -447,6 +527,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       applyCrop: "Aplicar corte",
       cancelCrop: "Cancelar",
       resetOriginal: "Original",
+      mirrorCrop: "Alt",
+      mirrorCropHint: "Espelhar corte dos dois lados (segure Alt ou clique para travar)",
       presetFree: "Livre",
       presetCircle: "Círculo",
       presetSquare: "Quadrado 1:1",
@@ -544,6 +626,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     },
     insertBlocks: {
       title: "Inserir no quadro",
+      clueCard: { name: "Cartão de Pista (I)", desc: "Ficha com categoria, status, código, tags e dossiê" },
+      roomGrid: { name: "Grade de Salas 3×3", desc: "Mapa modular de salas (A1–C3) para puzzles" },
       kanban: { name: "Kanban", desc: "Colunas A Fazer, Fazendo e Feito" },
       table: { name: "Tabela", desc: "Grade 3×3 editável para organizar dados" },
       timeline: { name: "Timeline", desc: "Linha do tempo com marcos conectados" },
@@ -572,6 +656,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       categories: {
         all: "Todos",
         mine: "Meus Templates",
+        investigation: "Investigação & Puzzle",
         agile: "Fluxos Ágeis",
         design: "Design & Protótipo",
         strategy: "Estratégia",
@@ -707,6 +792,79 @@ export const translations: Record<Language, TranslationDictionary> = {
         classic: "Clássica",
       },
     },
+    investigation: {
+      drawerTitle: "Dossiê do Cartão",
+      newCardTitle: "Nova Pista",
+      untitledCard: "Sem título",
+      detailsBtn: "Dossiê",
+      openDetails: "Abrir painel de detalhes do cartão",
+      convertToCard: "Transformar em Cartão de Pista",
+      centerCard: "Centralizar no quadro",
+      titleLabel: "Título",
+      titlePlaceholder: "Ex.: Bilhete no Relógio, Sala B3...",
+      categoryLabel: "Categoria",
+      statusLabel: "Status",
+      codeLabel: "Código / Coordenada / Senha",
+      codePlaceholder: "Ex.: B3, 0415, MORSE...",
+      copyCode: "Copiar código",
+      tagsLabel: "Tags",
+      tagPlaceholder: "Adicionar tag e apertar Enter...",
+      addTag: "Adicionar tag",
+      notesLabel: "Anotações & Dossiê",
+      notesPlaceholder: "Transcrições, hipóteses, pistas relacionadas, detalhes descobertos...",
+      hasNotes: "Contém anotações no dossiê",
+      spoilerToggle: "Ocultar como Spoiler no quadro",
+      revealSpoiler: "Spoiler · Revelar",
+      hideSpoiler: "Ocultar",
+      connectionsLabel: "Conexões",
+      noConnections: "Nenhuma seta conectada. Puxe uma bolinha ao redor do cartão para ligá-lo a outras pistas.",
+      focusConnections: "Focar conexões",
+      focusModeTitle: "Foco de Conexões",
+      nodesCount: "itens",
+      linksCount: "conexões",
+      depthDirect: "Diretos",
+      depthChain: "Cadeia toda",
+      fitChain: "Enquadrar",
+      exitFocus: "Sair (Esc)",
+      categories: {
+        clue: "Pista",
+        theory: "Teoria",
+        room: "Sala",
+        code: "Código",
+        suspect: "Suspeito",
+        item: "Item",
+      },
+      statuses: {
+        open: "Aberto",
+        investigating: "Em análise",
+        confirmed: "Confirmado",
+        discarded: "Descartado",
+      },
+    },
+    search: {
+      buttonTitle: "Buscar no quadro",
+      placeholder: "Buscar pistas, códigos, salas, tags, textos ou comentários...",
+      scopeAll: "Tudo",
+      scopeCards: "Cartões",
+      scopeNotes: "Notas",
+      scopeText: "Textos",
+      scopeComments: "Comentários",
+      allCategories: "Todas categorias",
+      allStatuses: "Todos status",
+      empty: "Nenhum item encontrado neste quadro.",
+      keyboardHint: "↑ ↓ navegar · Enter ir ao item · Esc fechar",
+    },
+    inspector: {
+      title: "Camadas & Estilo",
+      selectHint: "Selecione um item para editar",
+      collapse: "Recolher painel",
+      expand: "Expandir painel",
+      layerFront: "Frente",
+      layerBack: "Atrás",
+      kindImage: "Imagem",
+      kindCard: "Cartão de Pista",
+      kindElement: "Elemento",
+    },
     status: {
       exportedPdf: "PDF exportado com sucesso!",
       exportedPng: "PNG exportado com sucesso!",
@@ -802,6 +960,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     connectors: {
       dragOrClick: "Drag to connect or click to add arrow",
       onlyArrow: "Arrow only",
+      addClueCard: "Clue Card",
       addText: "Text",
       addSticky: "Sticky note",
       addRect: "Rectangle",
@@ -824,6 +983,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       applyCrop: "Apply crop",
       cancelCrop: "Cancel",
       resetOriginal: "Original",
+      mirrorCrop: "Alt",
+      mirrorCropHint: "Mirror crop on both sides (hold Alt or click to lock)",
       presetFree: "Free",
       presetCircle: "Circle",
       presetSquare: "Square 1:1",
@@ -921,6 +1082,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     },
     insertBlocks: {
       title: "Insert into board",
+      clueCard: { name: "Clue Card (I)", desc: "Investigation card with category, status, code, tags & notes" },
+      roomGrid: { name: "3×3 Room Grid", desc: "Modular puzzle room grid (A1–C3)" },
       kanban: { name: "Kanban", desc: "To Do, Doing, and Done columns" },
       table: { name: "Table", desc: "Editable 3×3 grid for structured data" },
       timeline: { name: "Timeline", desc: "Connected milestones along a line" },
@@ -949,6 +1112,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       categories: {
         all: "All",
         mine: "My Templates",
+        investigation: "Investigation & Puzzle",
         agile: "Agile Workflows",
         design: "Design & Prototyping",
         strategy: "Strategy",
@@ -1083,6 +1247,79 @@ export const translations: Record<Language, TranslationDictionary> = {
         mono: "Mono / Code",
         classic: "Classic",
       },
+    },
+    investigation: {
+      drawerTitle: "Card Dossier",
+      newCardTitle: "New Clue",
+      untitledCard: "Untitled",
+      detailsBtn: "Dossier",
+      openDetails: "Open card details panel",
+      convertToCard: "Convert to Clue Card",
+      centerCard: "Center on board",
+      titleLabel: "Title",
+      titlePlaceholder: "e.g. Clock Note, Room B3...",
+      categoryLabel: "Category",
+      statusLabel: "Status",
+      codeLabel: "Code / Coordinate / Password",
+      codePlaceholder: "e.g. B3, 0415, MORSE...",
+      copyCode: "Copy code",
+      tagsLabel: "Tags",
+      tagPlaceholder: "Add tag and press Enter...",
+      addTag: "Add tag",
+      notesLabel: "Notes & Dossier",
+      notesPlaceholder: "Transcripts, theories, related clues, discovered details...",
+      hasNotes: "Has dossier notes",
+      spoilerToggle: "Hide as Spoiler on board",
+      revealSpoiler: "Spoiler · Reveal",
+      hideSpoiler: "Hide",
+      connectionsLabel: "Connections",
+      noConnections: "No connected arrows yet. Drag a dot around this card to link it to other clues.",
+      focusConnections: "Focus links",
+      focusModeTitle: "Connection Focus",
+      nodesCount: "items",
+      linksCount: "links",
+      depthDirect: "Direct",
+      depthChain: "Full chain",
+      fitChain: "Fit view",
+      exitFocus: "Exit (Esc)",
+      categories: {
+        clue: "Clue",
+        theory: "Theory",
+        room: "Room",
+        code: "Code",
+        suspect: "Suspect",
+        item: "Item",
+      },
+      statuses: {
+        open: "Open",
+        investigating: "Investigating",
+        confirmed: "Confirmed",
+        discarded: "Discarded",
+      },
+    },
+    search: {
+      buttonTitle: "Search board",
+      placeholder: "Search clues, codes, rooms, tags, text, or comments...",
+      scopeAll: "All",
+      scopeCards: "Cards",
+      scopeNotes: "Notes",
+      scopeText: "Text",
+      scopeComments: "Comments",
+      allCategories: "All categories",
+      allStatuses: "All statuses",
+      empty: "No matching items on this board.",
+      keyboardHint: "↑ ↓ navigate · Enter jump to item · Esc close",
+    },
+    inspector: {
+      title: "Layers & Style",
+      selectHint: "Select an item to edit",
+      collapse: "Collapse panel",
+      expand: "Expand panel",
+      layerFront: "Front",
+      layerBack: "Back",
+      kindImage: "Image",
+      kindCard: "Clue Card",
+      kindElement: "Element",
     },
     status: {
       exportedPdf: "PDF exported successfully!",

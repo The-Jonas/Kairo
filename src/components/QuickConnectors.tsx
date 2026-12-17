@@ -5,12 +5,15 @@ import {
   ArrowRight,
   Circle,
   Diamond,
+  FileSearch,
   Lock,
   Square,
   StickyNote,
   Type,
 } from "lucide-react";
 import type { TranslationDictionary } from "../i18n/translations";
+import { createInvestigationCardElements } from "./investigation/cardModel";
+import { rotatePointAround } from "../utils/rotation";
 
 import type { Side, SimpleEl } from "./quick-connectors/types";
 
@@ -47,6 +50,7 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
   const [quickCreate, setQuickCreate] = useState<{
     endScene: [number, number];
     side: Side;
+    arrowId?: string;
   } | null>(null);
   const [hoveredLockedId, setHoveredLockedId] = useState<string | null>(null);
   const [snapTarget, setSnapTarget] = useState<{
@@ -759,6 +763,7 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
       appState: { selectedElementIds: { [newArrow.id]: true } },
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
+    return newArrow.id;
   };
 
   const handleDotPointerDown = (
@@ -825,8 +830,8 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
             snapped.side
           );
         } else {
-          createArrowBetween(anchorScene, dropPt, sourceId, side, null, null, null);
-          setQuickCreate({ endScene: dropPt, side });
+          const arrowId = createArrowBetween(anchorScene, dropPt, sourceId, side, null, null, null);
+          setQuickCreate({ endScene: dropPt, side, arrowId });
         }
       }
 
@@ -838,13 +843,13 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
   };
 
   const handleQuickSpawn = (
-    kind: "text" | "sticky" | "rectangle" | "ellipse" | "diamond"
+    kind: "clueCard" | "text" | "sticky" | "rectangle" | "ellipse" | "diamond"
   ) => {
     if (!quickCreate) return;
     const [ex, ey] = quickCreate.endScene;
     const side = quickCreate.side;
-    const w = kind === "sticky" ? 180 : kind === "text" ? 140 : 170;
-    const h = kind === "sticky" ? 180 : kind === "text" ? 36 : 90;
+    const w = kind === "clueCard" ? 250 : kind === "sticky" ? 180 : kind === "text" ? 140 : 170;
+    const h = kind === "clueCard" ? 132 : kind === "sticky" ? 180 : kind === "text" ? 36 : 90;
 
     let x = ex - w / 2;
     let y = ey - h / 2;
@@ -853,95 +858,158 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
     if (side === "bottom") y = ey + 8;
     if (side === "top") y = ey - h - 8;
 
-    let skeleton: unknown;
-    if (kind === "text") {
-      skeleton = {
-        type: "text",
-        x,
-        y,
-        text: t.tools.text.name,
-        fontSize: 20,
-        strokeColor: darkBg ? "#f8fafc" : "#0f172a",
-      };
-    } else if (kind === "sticky") {
-      skeleton = {
-        type: "rectangle",
-        x,
-        y,
-        width: w,
-        height: h,
-        backgroundColor: "#fef08a",
-        strokeColor: "#ca8a04",
-        fillStyle: "solid",
-        roughness: 0,
-        roundness: { type: 3 },
-        label: { text: t.sticky.placeholder, fontSize: 16, strokeColor: "#0f172a" },
-      };
+    let newEls: readonly unknown[];
+    if (kind === "clueCard") {
+      newEls = createInvestigationCardElements(x + w / 2, y + h / 2, {
+        title: t.investigation.newCardTitle,
+        category: "clue",
+        status: "open",
+      });
     } else {
-      skeleton = {
-        type: kind,
-        x,
-        y,
-        width: w,
-        height: h,
-        backgroundColor: darkBg ? "#1e293b" : "#ffffff",
-        strokeColor: arrowColor,
-        strokeWidth: 2,
-        fillStyle: "solid",
-        roughness: 0,
-        ...(kind === "rectangle" ? { roundness: { type: 3 } } : {}),
-        label: {
-          text: t.sticky.placeholder,
-          fontSize: 16,
+      let skeleton: unknown;
+      if (kind === "text") {
+        skeleton = {
+          type: "text",
+          x,
+          y,
+          text: t.tools.text.name,
+          fontSize: 20,
           strokeColor: darkBg ? "#f8fafc" : "#0f172a",
-        },
-      };
+        };
+      } else if (kind === "sticky") {
+        skeleton = {
+          type: "rectangle",
+          x,
+          y,
+          width: w,
+          height: h,
+          backgroundColor: "#fef08a",
+          strokeColor: "#ca8a04",
+          fillStyle: "solid",
+          roughness: 0,
+          roundness: { type: 3 },
+          label: { text: t.sticky.placeholder, fontSize: 16, strokeColor: "#0f172a" },
+        };
+      } else {
+        skeleton = {
+          type: kind,
+          x,
+          y,
+          width: w,
+          height: h,
+          backgroundColor: darkBg ? "#1e293b" : "#ffffff",
+          strokeColor: arrowColor,
+          strokeWidth: 2,
+          fillStyle: "solid",
+          roughness: 0,
+          ...(kind === "rectangle" ? { roundness: { type: 3 } } : {}),
+          label: {
+            text: t.sticky.placeholder,
+            fontSize: 16,
+            strokeColor: darkBg ? "#f8fafc" : "#0f172a",
+          },
+        };
+      }
+      newEls = convertToExcalidrawElements([skeleton as never]);
     }
 
-    const newEls = convertToExcalidrawElements([skeleton as never]);
-    const existing = api.getSceneElements();
     const firstId = (newEls[0] as { id?: string } | undefined)?.id;
+    const oppositeSide: Side =
+      side === "right" ? "left" : side === "left" ? "right" : side === "bottom" ? "top" : "bottom";
+    const arrowId = quickCreate.arrowId;
+    const existing = api.getSceneElements() as unknown as (SimpleEl & { endBinding?: unknown })[];
+
+    const patchedExisting =
+      arrowId && firstId
+        ? existing.map((el) =>
+            el.id === arrowId
+              ? {
+                  ...el,
+                  endBinding: {
+                    elementId: firstId,
+                    focus: 0,
+                    gap: 4,
+                    fixedPoint: sideToFixedPoint(oppositeSide),
+                  },
+                  version: (el.version || 0) + 1,
+                  versionNonce: Math.floor(Math.random() * 2_000_000_000),
+                  updated: Date.now(),
+                }
+              : el
+          )
+        : existing;
+
+    const patchedNew =
+      arrowId && firstId
+        ? newEls.map((el, idx) =>
+            idx === 0
+              ? {
+                  ...(el as Record<string, unknown>),
+                  boundElements: [
+                    ...(((el as { boundElements?: readonly unknown[] }).boundElements) ?? []),
+                    { id: arrowId, type: "arrow" },
+                  ],
+                }
+              : el
+          )
+        : newEls;
+
     api.updateScene({
-      elements: [...existing, ...newEls] as never,
+      elements: [...patchedExisting, ...patchedNew] as never,
       ...(firstId ? { appState: { selectedElementIds: { [firstId]: true } } } : {}),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
     setQuickCreate(null);
   };
 
-  const dots: { side: Side; scene: [number, number]; screen: [number, number] }[] = [];
+  const dots: { side: Side; scene: [number, number]; screen: [number, number]; iconAngle: number }[] = [];
   if (selectedEl && !dragState) {
-    const pad = 22 / viewport.zoom;
-    // Extra top clearance so the top connector never overlaps Excalidraw's rotation handle (~22px above top edge)
-    const topPad = 46 / viewport.zoom;
-    const anchors: { side: Side; anchor: [number, number]; dotPos: [number, number] }[] = [
+    const pad = 24 / viewport.zoom;
+    // Extra clearance on local top so the top connector stays well clear of Excalidraw's rotation handle (~36-44px above top)
+    const topPad = 62 / viewport.zoom;
+    const minX = Math.min(selectedEl.x, selectedEl.x + selectedEl.width);
+    const minY = Math.min(selectedEl.y, selectedEl.y + selectedEl.height);
+    const w = Math.abs(selectedEl.width);
+    const h = Math.abs(selectedEl.height);
+    const cx = minX + w / 2;
+    const cy = minY + h / 2;
+    const angleDeg = ((selectedEl.angle ?? 0) * 180) / Math.PI;
+
+    const anchors: { side: Side; anchor: [number, number]; dotPos: [number, number]; baseRot: number }[] = [
       {
         side: "top",
-        anchor: [selectedEl.x + selectedEl.width / 2, selectedEl.y],
-        dotPos: [selectedEl.x + selectedEl.width / 2, selectedEl.y - topPad],
+        anchor: [cx, minY],
+        dotPos: [cx, minY - topPad],
+        baseRot: -90,
       },
       {
         side: "right",
-        anchor: [selectedEl.x + selectedEl.width, selectedEl.y + selectedEl.height / 2],
-        dotPos: [selectedEl.x + selectedEl.width + pad, selectedEl.y + selectedEl.height / 2],
+        anchor: [minX + w, cy],
+        dotPos: [minX + w + pad, cy],
+        baseRot: 0,
       },
       {
         side: "bottom",
-        anchor: [selectedEl.x + selectedEl.width / 2, selectedEl.y + selectedEl.height],
-        dotPos: [selectedEl.x + selectedEl.width / 2, selectedEl.y + selectedEl.height + pad],
+        anchor: [cx, minY + h],
+        dotPos: [cx, minY + h + pad],
+        baseRot: 90,
       },
       {
         side: "left",
-        anchor: [selectedEl.x, selectedEl.y + selectedEl.height / 2],
-        dotPos: [selectedEl.x - pad, selectedEl.y + selectedEl.height / 2],
+        anchor: [minX, cy],
+        dotPos: [minX - pad, cy],
+        baseRot: 180,
       },
     ];
 
     anchors.forEach((a) => {
+      const rotAnchor = rotatePointAround(a.anchor[0], a.anchor[1], cx, cy, angleDeg);
+      const rotDot = rotatePointAround(a.dotPos[0], a.dotPos[1], cx, cy, angleDeg);
       dots.push({
         side: a.side,
-        scene: a.anchor,
-        screen: toScreen(a.dotPos[0], a.dotPos[1]),
+        scene: rotAnchor,
+        screen: toScreen(rotDot[0], rotDot[1]),
+        iconAngle: a.baseRot + angleDeg,
       });
     });
   }
@@ -972,14 +1040,6 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
 
       {selectedEl &&
         dots.map((d) => {
-          const rot =
-            d.side === "top"
-              ? -90
-              : d.side === "right"
-              ? 0
-              : d.side === "bottom"
-              ? 90
-              : 180;
           return (
             <button
               key={d.side}
@@ -1000,7 +1060,7 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                style={{ transform: `rotate(${rot}deg)` }}
+                style={{ transform: `rotate(${d.iconAngle}deg)` }}
               >
                 <path d="M2.5 6h7" />
                 <path d="M6.5 3l3 3-3 3" />
@@ -1214,6 +1274,14 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
             style={{ left: qx, top: qy }}
             onMouseDown={(e) => e.stopPropagation()}
           >
+            <button
+              type="button"
+              className="kairo-et-btn"
+              onClick={() => handleQuickSpawn("clueCard")}
+              title={t.connectors.addClueCard}
+            >
+              <FileSearch size={16} />
+            </button>
             <button
               type="button"
               className="kairo-et-btn"

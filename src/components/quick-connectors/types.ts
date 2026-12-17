@@ -7,6 +7,7 @@ export interface SimpleEl {
   y: number;
   width: number;
   height: number;
+  angle?: number;
   isDeleted?: boolean;
   locked?: boolean;
   containerId?: string | null;

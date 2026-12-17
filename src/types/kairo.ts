@@ -66,6 +66,12 @@ export interface KairoRichText {
   x: number;
   y: number;
   width: number;
+  /** When true (default for new Miro-style text), width adapts automatically to the typed text. */
+  autoWidth?: boolean;
+  /** Rotation in degrees (0..359) around the center of the text box. */
+  rotation?: number;
+  /** Layer relative to Excalidraw canvas elements: "front" (above images) or "back" (behind images). */
+  layer?: "front" | "back";
   html: string;
   fontFamily: string;
   fontSize: number;

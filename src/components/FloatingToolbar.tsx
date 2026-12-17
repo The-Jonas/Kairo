@@ -40,6 +40,8 @@ import {
   GitBranch,
   Network,
   MessageCircleHeart,
+  FileSearch,
+  Grid3X3,
 } from "lucide-react";
 import type {
   DrawPreset,
@@ -234,6 +236,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     name: string;
     desc: string;
   }[] = [
+    { type: "clueCard", icon: <FileSearch size={16} />, ...t.insertBlocks.clueCard },
+    { type: "roomGrid", icon: <Grid3X3 size={16} />, ...t.insertBlocks.roomGrid },
     { type: "diagram", icon: <Workflow size={16} />, ...t.insertBlocks.diagram },
     { type: "table", icon: <Table2 size={16} />, ...t.insertBlocks.table },
     { type: "timeline", icon: <GitCommitHorizontal size={16} />, ...t.insertBlocks.timeline },

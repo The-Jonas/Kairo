@@ -37,6 +37,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
       id: "mine",
       label: `${t.templatesModal.categories.mine} (${customTemplates.length})`,
     },
+    { id: "investigation", label: t.templatesModal.categories.investigation },
     { id: "agile", label: t.templatesModal.categories.agile },
     { id: "design", label: t.templatesModal.categories.design },
     { id: "strategy", label: t.templatesModal.categories.strategy },

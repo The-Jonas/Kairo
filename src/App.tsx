@@ -78,6 +78,24 @@ import { QuickConnectors } from "./components/QuickConnectors";
 import { DrawOverlay } from "./components/DrawOverlay";
 import { ImageCropOverlay } from "./components/ImageCropOverlay";
 import { RichTextLayer } from "./components/RichTextLayer";
+import { QuickInspector, type LayerDirection } from "./components/QuickInspector";
+import { CardBadges } from "./components/investigation/CardBadges";
+import { CardDetailsDrawer } from "./components/investigation/CardDetailsDrawer";
+import { ConnectionFocusOverlay } from "./components/investigation/ConnectionFocusOverlay";
+import { BoardSearchBar } from "./components/investigation/BoardSearchBar";
+import { createInvestigationCardElements, isInvestigationCard } from "./components/investigation/cardModel";
+import type { BoardSearchResult } from "./utils/boardSearch";
+import { getElementBox, type GraphEl } from "./utils/connectionGraph";
+import { isCardinalAngle, radToDegNormalized } from "./utils/rotation";
+import {
+  getAttachableCenter,
+  isPointInsideRect,
+  isRichTextAttachedToImage,
+  transformExcalidrawElWithImage,
+  transformRichTextWithImage,
+  type AttachableExcalidrawEl,
+  type ImageRect,
+} from "./utils/imageAttachment";
 import { recognizeSmartShape, type RawFreedrawElement } from "./utils/drawTools";
 
 import { EXCALIDRAW_UI_OPTIONS, isDarkColor } from "./utils/appHelpers";
@@ -107,6 +125,19 @@ export const App: React.FC = () => {
   const [showBoardsDrawer, setShowBoardsDrawer] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
+  const croppingImageIdRef = useRef<string | null>(null);
+  croppingImageIdRef.current = croppingImageId;
+  const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [showSearch, setShowSearch] = useState(false);
+  const [focusSeedIds, setFocusSeedIds] = useState<string[]>([]);
+  const [focusDepth, setFocusDepth] = useState<1 | "all">("all");
+  const [sceneAngleHud, setSceneAngleHud] = useState<{
+    x: number;
+    y: number;
+    deg: number;
+  } | null>(null);
+  const angleHudTimerRef = useRef<number | null>(null);
+  const prevAnglesRef = useRef<Map<string, number>>(new Map());
   const [historyEntries, setHistoryEntries] = useState<KairoHistoryEntry[]>(() =>
     loadBoardHistory(initialBoardsState.active.id)
   );
@@ -129,10 +160,15 @@ export const App: React.FC = () => {
   const [comments, setComments] = useState<KairoComment[]>(
     () => initialBoardsState.active.comments || []
   );
+  const commentsRef = useRef<KairoComment[]>(comments);
+  commentsRef.current = comments;
   const [richTexts, setRichTexts] = useState<KairoRichText[]>(
     () => initialBoardsState.active.richTexts || []
   );
+  const richTextsRef = useRef<KairoRichText[]>(richTexts);
+  richTextsRef.current = richTexts;
   const [selectedRichTextId, setSelectedRichTextId] = useState<string | null>(null);
+  const [autoEditRichTextId, setAutoEditRichTextId] = useState<string | null>(null);
 
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null);
@@ -156,6 +192,30 @@ export const App: React.FC = () => {
   const prevImagesRef = useRef<
     Map<string, { x: number; y: number; width: number; height: number }>
   >(new Map());
+  const isPointerDownRef = useRef<boolean>(false);
+  const frozenImageAttachmentsRef = useRef<
+    Map<string, { exIds: Set<string>; rtIds: Set<string>; commentIds: Set<string> }> | null
+  >(null);
+  useEffect(() => {
+    const onDown = () => {
+      isPointerDownRef.current = true;
+      frozenImageAttachmentsRef.current = null;
+    };
+    const onUp = () => {
+      isPointerDownRef.current = false;
+      frozenImageAttachmentsRef.current = null;
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    window.addEventListener("blur", onUp);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      window.removeEventListener("blur", onUp);
+    };
+  }, []);
   const prevBoundArrowsRef = useRef<
     Map<
       string,
@@ -266,9 +326,13 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!excalidrawAPI) return;
-    if (excalidrawAPI.getAppState().viewBackgroundColor !== "transparent") {
+    const st = excalidrawAPI.getAppState();
+    if (st.viewBackgroundColor !== "transparent" || !st.objectsSnapModeEnabled) {
       excalidrawAPI.updateScene({
-        appState: { viewBackgroundColor: "transparent" },
+        appState: {
+          viewBackgroundColor: "transparent",
+          objectsSnapModeEnabled: true,
+        },
       });
     }
   }, [excalidrawAPI]);
@@ -461,10 +525,12 @@ export const App: React.FC = () => {
         x: sceneX - 10,
         y: sceneY - 18,
         width: 220,
-        html: t.tools.text.name,
+        autoWidth: true,
+        layer: "back",
+        html: "",
         fontFamily: "Inter",
-        fontSize: 22,
-        lineHeight: 1.25,
+        fontSize: 24,
+        lineHeight: 1.15,
         textAlign: "left",
         color: dark ? "#f8fafc" : "#0f172a",
         backgroundColor: "transparent",
@@ -474,13 +540,14 @@ export const App: React.FC = () => {
       };
       setRichTexts((prev) => [...prev, created]);
       setSelectedRichTextId(newId);
+      setAutoEditRichTextId(newId);
       if (excalidrawAPI) {
         excalidrawAPI.setActiveTool({ type: "selection" });
         excalidrawAPI.updateScene({ appState: { selectedElementIds: {} } });
       }
       setActiveTool("select");
     },
-    [excalidrawAPI, viewport, prefs.backgroundColor, t.tools.text.name]
+    [excalidrawAPI, viewport, prefs.backgroundColor]
   );
 
   const handleUpdateRichText = useCallback(
@@ -492,23 +559,63 @@ export const App: React.FC = () => {
     []
   );
 
-  const handleDuplicateRichText = useCallback((id: string) => {
-    setRichTexts((prev) => {
-      const src = prev.find((item) => item.id === id);
-      if (!src) return prev;
+  const handleDuplicateRichText = useCallback(
+    (id: string, at?: { x: number; y: number }): string | void => {
       const newId = `rt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      let created = false;
+      setRichTexts((prev) => {
+        const src = prev.find((item) => item.id === id);
+        if (!src) return prev;
+        created = true;
+        return [
+          ...prev,
+          {
+            ...src,
+            id: newId,
+            x: at ? at.x : src.x + 28,
+            y: at ? at.y : src.y + 28,
+          },
+        ];
+      });
       setSelectedRichTextId(newId);
-      return [...prev, { ...src, id: newId, x: src.x + 28, y: src.y + 28 }];
-    });
-  }, []);
+      return created ? newId : newId;
+    },
+    []
+  );
 
   const handleDeleteRichText = useCallback((id: string) => {
     setRichTexts((prev) => prev.filter((item) => item.id !== id));
     setSelectedRichTextId((prev) => (prev === id ? null : prev));
   }, []);
 
+  const handleInsertClueCard = useCallback(() => {
+    if (!excalidrawAPI) return;
+    const center = getViewportCenter(excalidrawAPI);
+    const jitter = (Math.random() - 0.5) * 32;
+    const created = createInvestigationCardElements(center.x + jitter, center.y + jitter, {
+      title: t.investigation.newCardTitle,
+      category: "clue",
+      status: "open",
+    });
+    const firstId = (created[0] as { id?: string } | undefined)?.id;
+    const existing = excalidrawAPI.getSceneElements();
+    excalidrawAPI.updateScene({
+      elements: [...existing, ...created] as never,
+      ...(firstId ? { appState: { selectedElementIds: { [firstId]: true } } } : {}),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    excalidrawAPI.setActiveTool({ type: "selection" });
+    setActiveTool("select");
+    setOpenSubmenu(null);
+    if (firstId) setActiveCardId(firstId);
+  }, [excalidrawAPI, t.investigation.newCardTitle]);
+
   const handleInsertBlock = (block: BlockType) => {
     if (!excalidrawAPI) return;
+    if (block === "clueCard") {
+      handleInsertClueCard();
+      return;
+    }
     const center = getViewportCenter(excalidrawAPI);
     const elements = buildBlockElements(block, center.x, center.y, prefs.language);
     // One outermost group so the whole block selects, moves and resizes as a unit.
@@ -623,6 +730,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowSearch(true);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -734,12 +847,16 @@ export const App: React.FC = () => {
           intercept();
           handleSelectTool("comment");
           break;
+        case "i":
+          intercept();
+          handleInsertClueCard();
+          break;
       }
     };
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [excalidrawAPI, handleSelectTool, handleSelectShape, handleSelectDrawPreset, drawPreset]);
+  }, [excalidrawAPI, handleSelectTool, handleSelectShape, handleSelectDrawPreset, handleInsertClueCard, drawPreset]);
 
   useListAutoContinue();
 
@@ -979,6 +1096,340 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleNavigateToElement = useCallback(
+    (elementId: string, openIfCard = false) => {
+      if (!excalidrawAPI) return;
+      const els = excalidrawAPI.getSceneElements() as unknown as GraphEl[];
+      const target = els.find((el) => !el.isDeleted && el.id === elementId);
+      if (!target) return;
+      const box = getElementBox(target);
+      const cx = (box.minX + box.maxX) / 2;
+      const cy = (box.minY + box.maxY) / 2;
+      const st = excalidrawAPI.getAppState();
+      const z = Math.max(st.zoom.value as number, 0.75);
+      excalidrawAPI.updateScene({
+        appState: {
+          zoom: { value: z as never },
+          scrollX: st.width / 2 / z - cx,
+          scrollY: st.height / 2 / z - cy,
+          selectedElementIds: { [target.id]: true },
+        },
+      });
+      setSelectedRichTextId(null);
+      if (openIfCard && isInvestigationCard(target)) {
+        setActiveCardId(target.id);
+      }
+    },
+    [excalidrawAPI]
+  );
+
+  const handleSelectSearchResult = useCallback(
+    (result: BoardSearchResult, openDetails: boolean) => {
+      if (!excalidrawAPI) return;
+      if (result.kind === "richText") {
+        const st = excalidrawAPI.getAppState();
+        const z = Math.max(st.zoom.value as number, 0.85);
+        excalidrawAPI.updateScene({
+          appState: {
+            zoom: { value: z as never },
+            scrollX: st.width / 2 / z - result.x,
+            scrollY: st.height / 2 / z - result.y,
+            selectedElementIds: {},
+          },
+        });
+        setSelectedRichTextId(result.id);
+        return;
+      }
+      if (result.kind === "comment") {
+        const st = excalidrawAPI.getAppState();
+        const z = Math.max(st.zoom.value as number, 0.85);
+        excalidrawAPI.updateScene({
+          appState: {
+            zoom: { value: z as never },
+            scrollX: st.width / 2 / z - result.x,
+            scrollY: st.height / 2 / z - result.y,
+          },
+        });
+        return;
+      }
+      handleNavigateToElement(result.id, openDetails);
+    },
+    [excalidrawAPI, handleNavigateToElement]
+  );
+
+  const handleToggleFocusConnections = useCallback((elementId: string) => {
+    setFocusSeedIds((prev) => (prev.length === 1 && prev[0] === elementId ? [] : [elementId]));
+  }, []);
+
+  /** Estimate scene bounding box of a rich text block for layer overlap & back-layer hit testing. */
+  const getRichTextBounds = useCallback((rt: KairoRichText) => {
+    const plain = rt.html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+    const lines = plain.split(/\n/);
+    const longest = lines.reduce((m, l) => Math.max(m, l.length), 1);
+    const estW =
+      rt.autoWidth === false
+        ? rt.width
+        : Math.min(920, Math.max(32, longest * rt.fontSize * 0.58 + 8));
+    const estH = Math.max(rt.fontSize * 1.15, lines.length * rt.fontSize * rt.lineHeight + 4);
+    return { x1: rt.x, y1: rt.y, x2: rt.x + estW, y2: rt.y + estH };
+  }, []);
+
+  /** Sync RichText front/back layers whenever an Excalidraw element (e.g. an image) moves in z-order. */
+  const syncRichTextLayersForElements = useCallback(
+    (direction: LayerDirection, ids: readonly string[]) => {
+      if (!excalidrawAPI || ids.length === 0) return;
+      const idSet = new Set(ids);
+      const els = excalidrawAPI.getSceneElements() as unknown as GraphEl[];
+      const targetBoxes = els
+        .filter((el) => !el.isDeleted && idSet.has(el.id))
+        .map((el) => getElementBox(el));
+      if (targetBoxes.length === 0) return;
+
+      const wantTextBehind = direction === "front" || direction === "forward";
+      setRichTexts((prev) => {
+        let changed = false;
+        const next = prev.map((rt) => {
+          const b = getRichTextBounds(rt);
+          const overlaps = targetBoxes.some(
+            (tb) => !(b.x2 < tb.minX || b.x1 > tb.maxX || b.y2 < tb.minY || b.y1 > tb.maxY)
+          );
+          if (!overlaps) return rt;
+          const nextLayer: "front" | "back" = wantTextBehind ? "back" : "front";
+          if ((rt.layer ?? "back") === nextLayer) return rt;
+          changed = true;
+          return { ...rt, layer: nextLayer };
+        });
+        return changed ? next : prev;
+      });
+    },
+    [excalidrawAPI, getRichTextBounds]
+  );
+
+  const handleInspectorOpacity = useCallback(
+    (value: number) => {
+      if (selectedRichTextId) {
+        handleUpdateRichText(selectedRichTextId, { opacity: value });
+        return;
+      }
+      if (!excalidrawAPI || selectedIds.length === 0) return;
+      const selSet = new Set(selectedIds);
+      const next = (excalidrawAPI.getSceneElements() as unknown as {
+        id: string;
+        containerId?: string | null;
+        version?: number;
+      }[]).map((el) =>
+        selSet.has(el.id) || (el.containerId && selSet.has(el.containerId))
+          ? {
+              ...el,
+              opacity: value,
+              version: (el.version ?? 0) + 1,
+              versionNonce: Math.floor(Math.random() * 2_000_000_000),
+              updated: Date.now(),
+            }
+          : el
+      );
+      excalidrawAPI.updateScene({
+        elements: next as never,
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+    },
+    [selectedRichTextId, handleUpdateRichText, excalidrawAPI, selectedIds]
+  );
+
+  const handleInspectorLayerOrder = useCallback(
+    (direction: LayerDirection) => {
+      if (selectedRichTextId) {
+        const nextLayer: "front" | "back" =
+          direction === "back" || direction === "backward" ? "back" : "front";
+        handleUpdateRichText(selectedRichTextId, { layer: nextLayer });
+        return;
+      }
+      if (!excalidrawAPI || selectedIds.length === 0) return;
+      const current = excalidrawAPI.getSceneElements() as unknown as {
+        id: string;
+        isDeleted?: boolean;
+        containerId?: string | null;
+        version?: number;
+        index?: string;
+      }[];
+      const groupSet = new Set<string>(selectedIds);
+      for (const el of current) {
+        if (el.containerId && groupSet.has(el.containerId)) groupSet.add(el.id);
+      }
+      const moving = current.filter((el) => groupSet.has(el.id));
+      if (moving.length === 0) return;
+
+      let reordered: typeof current = current;
+      if (direction === "back") {
+        reordered = [...moving, ...current.filter((el) => !groupSet.has(el.id))];
+      } else if (direction === "front") {
+        reordered = [...current.filter((el) => !groupSet.has(el.id)), ...moving];
+      } else if (direction === "backward") {
+        const firstIdx = current.findIndex((el) => groupSet.has(el.id));
+        if (firstIdx > 0) {
+          let targetIdx = firstIdx - 1;
+          while (targetIdx > 0 && current[targetIdx].isDeleted) targetIdx--;
+          const prevEl = current[targetIdx];
+          if (prevEl?.containerId) {
+            const cIdx = current.findIndex((el) => el.id === prevEl.containerId);
+            if (cIdx >= 0 && cIdx < targetIdx) targetIdx = cIdx;
+          }
+          const rest = current.filter((el) => !groupSet.has(el.id));
+          const insertAt = rest.findIndex((el) => el.id === current[targetIdx].id);
+          if (insertAt >= 0) {
+            reordered = [...rest.slice(0, insertAt), ...moving, ...rest.slice(insertAt)];
+          }
+        }
+      } else {
+        let lastIdx = -1;
+        for (let i = current.length - 1; i >= 0; i--) {
+          if (groupSet.has(current[i].id)) {
+            lastIdx = i;
+            break;
+          }
+        }
+        if (lastIdx >= 0 && lastIdx < current.length - 1) {
+          let targetIdx = lastIdx + 1;
+          while (targetIdx < current.length - 1 && current[targetIdx].isDeleted) targetIdx++;
+          const nextEl = current[targetIdx];
+          for (let i = targetIdx + 1; i < current.length; i++) {
+            if (current[i].containerId === nextEl.id) targetIdx = i;
+          }
+          const rest = current.filter((el) => !groupSet.has(el.id));
+          const insertAfter = rest.findIndex((el) => el.id === current[targetIdx].id);
+          if (insertAfter >= 0) {
+            reordered = [...rest.slice(0, insertAfter + 1), ...moving, ...rest.slice(insertAfter + 1)];
+          }
+        }
+      }
+
+      const finalized = reordered.map((el) => {
+        const { index: _ignored, ...withoutIndex } = el;
+        void _ignored;
+        return {
+          ...withoutIndex,
+          version: (el.version ?? 0) + 1,
+          versionNonce: Math.floor(Math.random() * 2_000_000_000),
+          updated: Date.now(),
+        };
+      });
+
+      excalidrawAPI.updateScene({
+        elements: finalized as never,
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      syncRichTextLayersForElements(direction, selectedIds);
+    },
+    [selectedRichTextId, handleUpdateRichText, excalidrawAPI, selectedIds, syncRichTextLayersForElements]
+  );
+
+  const handleInspectorDuplicate = useCallback(() => {
+    if (selectedRichTextId) {
+      handleDuplicateRichText(selectedRichTextId);
+      return;
+    }
+    if (!excalidrawAPI || selectedIds.length === 0) return;
+    const all = excalidrawAPI.getSceneElements() as unknown as {
+      id: string;
+      x: number;
+      y: number;
+      isDeleted?: boolean;
+      containerId?: string | null;
+      boundElements?: readonly { id: string; type: string }[] | null;
+    }[];
+    const selSet = new Set(selectedIds);
+    const toClone = all.filter(
+      (el) => !el.isDeleted && (selSet.has(el.id) || (el.containerId && selSet.has(el.containerId)))
+    );
+    if (toClone.length === 0) return;
+    const idMap = new Map<string, string>();
+    toClone.forEach((el) => {
+      idMap.set(el.id, `${el.id}-dup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    });
+    const clones = toClone.map((el) => ({
+      ...el,
+      id: idMap.get(el.id)!,
+      x: el.x + 24,
+      y: el.y + 24,
+      containerId: el.containerId ? idMap.get(el.containerId) ?? null : null,
+      boundElements: el.boundElements
+        ? el.boundElements
+            .filter((b) => idMap.has(b.id))
+            .map((b) => ({ ...b, id: idMap.get(b.id)! }))
+        : null,
+      version: 1,
+      versionNonce: Math.floor(Math.random() * 2_000_000_000),
+      updated: Date.now(),
+    }));
+    const newSelected: Record<string, true> = {};
+    clones.forEach((c) => {
+      if (!c.containerId) newSelected[c.id] = true;
+    });
+    excalidrawAPI.updateScene({
+      elements: [...all, ...clones] as never,
+      appState: { selectedElementIds: newSelected },
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  }, [selectedRichTextId, handleDuplicateRichText, excalidrawAPI, selectedIds]);
+
+  const handleInspectorToggleLock = useCallback(() => {
+    if (!excalidrawAPI || selectedIds.length === 0) return;
+    const selSet = new Set(selectedIds);
+    const all = excalidrawAPI.getSceneElements() as unknown as {
+      id: string;
+      locked?: boolean;
+      containerId?: string | null;
+      version?: number;
+    }[];
+    const primary = all.find((el) => selSet.has(el.id));
+    if (!primary) return;
+    const nextLocked = !primary.locked;
+    const next = all.map((el) =>
+      selSet.has(el.id) || (el.containerId && selSet.has(el.containerId))
+        ? {
+            ...el,
+            locked: nextLocked,
+            version: (el.version ?? 0) + 1,
+            versionNonce: Math.floor(Math.random() * 2_000_000_000),
+            updated: Date.now(),
+          }
+        : el
+    );
+    excalidrawAPI.updateScene({
+      elements: next as never,
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  }, [excalidrawAPI, selectedIds]);
+
+  const handleInspectorDelete = useCallback(() => {
+    if (selectedRichTextId) {
+      handleDeleteRichText(selectedRichTextId);
+      return;
+    }
+    if (!excalidrawAPI || selectedIds.length === 0) return;
+    const selSet = new Set(selectedIds);
+    const next = (excalidrawAPI.getSceneElements() as unknown as {
+      id: string;
+      containerId?: string | null;
+      version?: number;
+    }[]).map((el) =>
+      selSet.has(el.id) || (el.containerId && selSet.has(el.containerId))
+        ? {
+            ...el,
+            isDeleted: true,
+            version: (el.version ?? 0) + 1,
+            versionNonce: Math.floor(Math.random() * 2_000_000_000),
+            updated: Date.now(),
+          }
+        : el
+    );
+    excalidrawAPI.updateScene({
+      elements: next as never,
+      appState: { selectedElementIds: {} },
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  }, [selectedRichTextId, handleDeleteRichText, excalidrawAPI, selectedIds]);
+
   const handleFitToScreen = () => {
     if (!excalidrawAPI) return;
     const els = excalidrawAPI.getSceneElements();
@@ -1000,6 +1451,9 @@ export const App: React.FC = () => {
       setRichTexts(target.richTexts || []);
       setSelectedRichTextId(null);
       setSelectedIds([]);
+      setActiveCardId(null);
+      setFocusSeedIds([]);
+      setShowSearch(false);
       prevImagesRef.current = new Map();
       prevBoundArrowsRef.current = new Map();
       setHistoryEntries(loadBoardHistory(target.id));
@@ -1162,6 +1616,8 @@ export const App: React.FC = () => {
     setComments([]);
     setRichTexts([]);
     setSelectedRichTextId(null);
+    setActiveCardId(null);
+    setFocusSeedIds([]);
   };
 
   const handleSaveKairo = () => {
@@ -1344,6 +1800,34 @@ export const App: React.FC = () => {
 
       const typedEls = elements as readonly RawFreedrawElement[];
 
+      // Live rotation degree indicator when rotating any Excalidraw element (images, shapes, cards, notes)
+      const nextAngleMap = new Map<string, number>();
+      const selSetForAngle = new Set(nextSelected);
+      let rotatedEl: (RawFreedrawElement & { angle?: number }) | null = null;
+      for (const el of typedEls) {
+        if (el.isDeleted) continue;
+        const angle = (el as RawFreedrawElement & { angle?: number }).angle ?? 0;
+        nextAngleMap.set(el.id, angle);
+        if (!rotatedEl && selSetForAngle.has(el.id)) {
+          const prev = prevAnglesRef.current.get(el.id);
+          if (prev !== undefined && Math.abs(angle - prev) > 0.0005) {
+            rotatedEl = el as RawFreedrawElement & { angle?: number };
+          }
+        }
+      }
+      prevAnglesRef.current = nextAngleMap;
+      if (rotatedEl) {
+        const z = appState.zoom?.value || 1;
+        const deg = radToDegNormalized(rotatedEl.angle ?? 0);
+        setSceneAngleHud({
+          x: (rotatedEl.x + rotatedEl.width / 2 + appState.scrollX) * z,
+          y: Math.max(24, (rotatedEl.y + appState.scrollY) * z - 42),
+          deg,
+        });
+        if (angleHudTimerRef.current) window.clearTimeout(angleHudTimerRef.current);
+        angleHudTimerRef.current = window.setTimeout(() => setSceneAngleHud(null), 950);
+      }
+
       // Smart Drawing: when user finishes a freehand stroke in "smart" mode, convert to clean shape
       if (activeToolRef.current === "draw" && drawPresetRef.current === "smart") {
         const activeNew = appState.newElement as RawFreedrawElement | null;
@@ -1445,100 +1929,157 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Miro-style smart attachment: when an image moves, move annotations drawn on top of it
-      const nextImageMap = new Map<
-        string,
-        { x: number; y: number; width: number; height: number }
-      >();
-      const movedImages: {
+      // Miro-style smart attachment: when an image moves or resizes, move & scale annotations (drawings, shapes, rich text, comments) on top of it
+      const nextImageMap = new Map<string, ImageRect>();
+      const changedImages: {
         id: string;
         index: number;
-        prev: { x: number; y: number; width: number; height: number };
-        dx: number;
-        dy: number;
+        prev: ImageRect;
+        next: ImageRect;
       }[] = [];
 
       typedEls.forEach((el, idx) => {
         if (el.isDeleted || el.type !== "image") return;
-        nextImageMap.set(el.id, {
+        const currRect: ImageRect = {
           x: el.x,
           y: el.y,
           width: el.width,
           height: el.height,
-        });
+        };
+        nextImageMap.set(el.id, currRect);
         const prev = prevImagesRef.current.get(el.id);
         if (
           prev &&
-          Math.abs(el.width - prev.width) < 0.5 &&
-          Math.abs(el.height - prev.height) < 0.5
+          prev.width > 1 &&
+          prev.height > 1 &&
+          currRect.width > 1 &&
+          currRect.height > 1 &&
+          croppingImageIdRef.current !== el.id
         ) {
-          const dx = el.x - prev.x;
-          const dy = el.y - prev.y;
-          if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
-            movedImages.push({ id: el.id, index: idx, prev, dx, dy });
+          const moved = Math.abs(currRect.x - prev.x) > 0.1 || Math.abs(currRect.y - prev.y) > 0.1;
+          const resized =
+            Math.abs(currRect.width - prev.width) > 0.1 ||
+            Math.abs(currRect.height - prev.height) > 0.1;
+          if (moved || resized) {
+            changedImages.push({ id: el.id, index: idx, prev, next: currRect });
           }
         }
       });
       prevImagesRef.current = nextImageMap;
 
-      if (movedImages.length > 0 && excalidrawAPI && !isSyncingAttachedRef.current) {
+      if (changedImages.length > 0 && excalidrawAPI && !isSyncingAttachedRef.current) {
         const selectedSet = new Set(nextSelected);
-        let didMoveAny = false;
-        const nextElements = typedEls.map((el, idx) => {
-          if (
-            el.isDeleted ||
-            el.locked ||
-            el.type === "image" ||
-            el.type === "frame" ||
-            selectedSet.has(el.id) ||
-            isNoteOrNoteText(el, typedEls) // notes never stick to images
-          ) {
-            return el;
+
+        // Freeze which drawings/texts/comments were ALREADY on top of each image when the drag/resize began,
+        // so dragging an image across unrelated words or drawings never pushes/grabs them by the edge.
+        let attachMap = frozenImageAttachmentsRef.current;
+        if (!attachMap) {
+          attachMap = new Map();
+          for (const img of changedImages) {
+            const exIds = new Set<string>();
+            typedEls.forEach((el, idx) => {
+              if (
+                el.isDeleted ||
+                el.locked ||
+                el.type === "image" ||
+                el.type === "frame" ||
+                selectedSet.has(el.id) ||
+                isNoteOrNoteText(el, typedEls)
+              ) {
+                return;
+              }
+              const [cx, cy] = getAttachableCenter(el as unknown as AttachableExcalidrawEl);
+              if (idx > img.index && isPointInsideRect(cx, cy, img.prev)) {
+                exIds.add(el.id);
+              }
+            });
+
+            const rtIds = new Set<string>();
+            for (const rt of richTextsRef.current) {
+              if (isRichTextAttachedToImage(rt, img.prev)) {
+                rtIds.add(rt.id);
+              }
+            }
+
+            const commentIds = new Set<string>();
+            for (const c of commentsRef.current) {
+              if (isPointInsideRect(c.x, c.y, img.prev)) {
+                commentIds.add(c.id);
+              }
+            }
+
+            attachMap.set(img.id, { exIds, rtIds, commentIds });
           }
-          const cx = el.x + el.width / 2;
-          const cy = el.y + el.height / 2;
-          for (const img of movedImages) {
-            if (
-              idx > img.index &&
-              cx >= img.prev.x &&
-              cx <= img.prev.x + img.prev.width &&
-              cy >= img.prev.y &&
-              cy <= img.prev.y + img.prev.height
-            ) {
-              didMoveAny = true;
-              return {
-                ...el,
-                x: el.x + img.dx,
-                y: el.y + img.dy,
-                version: (el.version ?? 0) + 1,
-                versionNonce: Math.floor(Math.random() * 2_000_000_000),
-              };
+          if (isPointerDownRef.current) {
+            frozenImageAttachmentsRef.current = attachMap;
+          }
+        }
+
+        let didTransformAny = false;
+        const nextElements = typedEls.map((el) => {
+          if (el.isDeleted || el.locked || selectedSet.has(el.id)) return el;
+          for (const img of changedImages) {
+            const attached = attachMap!.get(img.id);
+            if (attached?.exIds.has(el.id)) {
+              didTransformAny = true;
+              return transformExcalidrawElWithImage(
+                el as unknown as AttachableExcalidrawEl,
+                img.prev,
+                img.next
+              ) as unknown as RawFreedrawElement;
             }
           }
           return el;
         });
 
-        // Also move pinned comments located on top of the moved image
-        setComments((prevComments) => {
-          let changed = false;
-          const updatedComments = prevComments.map((c) => {
-            for (const img of movedImages) {
-              if (
-                c.x >= img.prev.x &&
-                c.x <= img.prev.x + img.prev.width &&
-                c.y >= img.prev.y &&
-                c.y <= img.prev.y + img.prev.height
-              ) {
-                changed = true;
-                return { ...c, x: c.x + img.dx, y: c.y + img.dy };
+        // Also move & scale ONLY RichText overlays that were already on top of the image at drag start
+        const hasAnyRt = changedImages.some((img) => (attachMap!.get(img.id)?.rtIds.size ?? 0) > 0);
+        if (hasAnyRt) {
+          setRichTexts((prevRichTexts) => {
+            let changed = false;
+            const updatedRichTexts = prevRichTexts.map((rt) => {
+              for (const img of changedImages) {
+                if (attachMap!.get(img.id)?.rtIds.has(rt.id)) {
+                  const transformed = transformRichTextWithImage(rt, img.prev, img.next, true);
+                  if (transformed) {
+                    changed = true;
+                    return transformed;
+                  }
+                }
               }
-            }
-            return c;
+              return rt;
+            });
+            return changed ? updatedRichTexts : prevRichTexts;
           });
-          return changed ? updatedComments : prevComments;
-        });
+        }
 
-        if (didMoveAny) {
+        // Also move ONLY pinned comments that were already on top of the image at drag start
+        const hasAnyComment = changedImages.some(
+          (img) => (attachMap!.get(img.id)?.commentIds.size ?? 0) > 0
+        );
+        if (hasAnyComment) {
+          setComments((prevComments) => {
+            let changed = false;
+            const updatedComments = prevComments.map((c) => {
+              for (const img of changedImages) {
+                if (attachMap!.get(img.id)?.commentIds.has(c.id)) {
+                  const scaleX = img.next.width / Math.max(1, img.prev.width);
+                  const scaleY = img.next.height / Math.max(1, img.prev.height);
+                  changed = true;
+                  return {
+                    ...c,
+                    x: img.next.x + (c.x - img.prev.x) * scaleX,
+                    y: img.next.y + (c.y - img.prev.y) * scaleY,
+                  };
+                }
+              }
+              return c;
+            });
+            return changed ? updatedComments : prevComments;
+          });
+        }
+
+        if (didTransformAny) {
           isSyncingAttachedRef.current = true;
           excalidrawAPI.updateScene({ elements: nextElements as never });
           window.requestAnimationFrame(() => {
@@ -1586,6 +2127,7 @@ export const App: React.FC = () => {
         appState: {
           ...(active.scene.appState || {}),
           viewBackgroundColor: "transparent",
+          objectsSnapModeEnabled: true,
         },
         files: (active.scene.files || {}) as never,
       };
@@ -1594,6 +2136,7 @@ export const App: React.FC = () => {
       elements: [],
       appState: {
         viewBackgroundColor: "transparent",
+        objectsSnapModeEnabled: true,
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1611,6 +2154,28 @@ export const App: React.FC = () => {
 
       <div
         className={`kairo-canvas-host ${activeTool === "draw" && drawPreset === "eraser" ? "kairo-eraser-active" : ""}`}
+        onPointerDown={(e) => {
+          if (!excalidrawAPI || activeTool !== "select" || e.button !== 0) return;
+          const sx = e.clientX / viewport.zoom - viewport.scrollX;
+          const sy = e.clientY / viewport.zoom - viewport.scrollY;
+          const els = excalidrawAPI.getSceneElements() as unknown as GraphEl[];
+          const hitExcalidraw = els.some((el) => {
+            if (el.isDeleted || el.containerId) return false;
+            const b = getElementBox(el);
+            return sx >= b.minX && sx <= b.maxX && sy >= b.minY && sy <= b.maxY;
+          });
+          if (hitExcalidraw) return;
+          for (let i = richTexts.length - 1; i >= 0; i--) {
+            const rt = richTexts[i];
+            if (rt.layer === "front") continue;
+            const b = getRichTextBounds(rt);
+            if (sx >= b.x1 && sx <= b.x2 && sy >= b.y1 && sy <= b.y2) {
+              setSelectedRichTextId(rt.id);
+              excalidrawAPI.updateScene({ appState: { selectedElementIds: {} } });
+              break;
+            }
+          }
+        }}
         onDoubleClickCapture={(e) => {
           if (!excalidrawAPI || activeTool !== "select") return;
           const sx = e.clientX / viewport.zoom - viewport.scrollX;
@@ -1625,6 +2190,7 @@ export const App: React.FC = () => {
             isDeleted?: boolean;
             locked?: boolean;
           }[];
+          let hitImage = false;
           for (let i = els.length - 1; i >= 0; i--) {
             const el = els[i];
             if (el.isDeleted || el.locked || el.type !== "image") continue;
@@ -1636,7 +2202,29 @@ export const App: React.FC = () => {
             ) {
               e.stopPropagation();
               setCroppingImageId(el.id);
+              hitImage = true;
               break;
+            }
+          }
+          if (!hitImage) {
+            const hitExcalidraw = (els as unknown as GraphEl[]).some((el) => {
+              if (el.isDeleted || el.containerId) return false;
+              const b = getElementBox(el);
+              return sx >= b.minX && sx <= b.maxX && sy >= b.minY && sy <= b.maxY;
+            });
+            if (!hitExcalidraw) {
+              for (let i = richTexts.length - 1; i >= 0; i--) {
+                const rt = richTexts[i];
+                if (rt.layer === "front") continue;
+                const b = getRichTextBounds(rt);
+                if (sx >= b.x1 && sx <= b.x2 && sy >= b.y1 && sy <= b.y2) {
+                  e.stopPropagation();
+                  setSelectedRichTextId(rt.id);
+                  setAutoEditRichTextId(rt.id);
+                  excalidrawAPI.updateScene({ appState: { selectedElementIds: {} } });
+                  break;
+                }
+              }
             }
           }
         }}
@@ -1652,8 +2240,13 @@ export const App: React.FC = () => {
 
       <RichTextLayer
         t={t}
+        api={excalidrawAPI}
         items={richTexts}
         selectedId={selectedRichTextId}
+        autoEditId={autoEditRichTextId}
+        onAutoEditConsumed={() => setAutoEditRichTextId(null)}
+        interactive={activeTool === "select"}
+        darkBg={isDarkColor(prefs.backgroundColor)}
         viewport={viewport}
         toolbarAtTop={prefs.toolbarPosition === "top"}
         onSelect={(id) => {
@@ -1669,6 +2262,28 @@ export const App: React.FC = () => {
 
       <NoteBadges t={t} api={excalidrawAPI} viewport={viewport} sceneTick={sceneTick} />
 
+      <CardBadges
+        t={t}
+        api={excalidrawAPI}
+        viewport={viewport}
+        sceneTick={sceneTick}
+        activeCardId={activeCardId}
+        onOpenCardDetails={(id) => setActiveCardId((prev) => (prev === id ? null : id))}
+      />
+
+      {focusSeedIds.length > 0 && (
+        <ConnectionFocusOverlay
+          t={t}
+          api={excalidrawAPI}
+          seedIds={focusSeedIds}
+          depth={focusDepth}
+          viewport={viewport}
+          sceneTick={sceneTick}
+          onChangeDepth={setFocusDepth}
+          onExit={() => setFocusSeedIds([])}
+        />
+      )}
+
       <ElementToolbar
         t={t}
         api={excalidrawAPI}
@@ -1676,6 +2291,10 @@ export const App: React.FC = () => {
         toolbarAtTop={prefs.toolbarPosition === "top"}
         sceneTick={sceneTick}
         onStartCropImage={(id) => setCroppingImageId(id)}
+        onOpenCardDetails={(id) => setActiveCardId(id)}
+        onFocusConnections={handleToggleFocusConnections}
+        onSyncRichTextLayers={syncRichTextLayersForElements}
+        focusActive={focusSeedIds.length > 0}
         onAddCommentAt={(sx, sy) => {
           const text = window.prompt(t.comments.placeholder);
           if (text && text.trim()) {
@@ -1739,6 +2358,8 @@ export const App: React.FC = () => {
         onZoomBy={handleZoomBy}
         minimapOpen={minimapOpen}
         onToggleMinimap={() => setMinimapOpen((v) => !v)}
+        searchOpen={showSearch}
+        onToggleSearch={() => setShowSearch((v) => !v)}
         onOpenBoards={() => {
           snapshotCurrentBoard();
           setShowBoardsDrawer(true);
@@ -1844,6 +2465,87 @@ export const App: React.FC = () => {
         onCancelCommentMode={() => setActiveTool("select")}
       />
 
+      {showSearch && (
+        <BoardSearchBar
+          t={t}
+          api={excalidrawAPI}
+          richTexts={richTexts}
+          comments={comments}
+          sceneTick={sceneTick}
+          onClose={() => setShowSearch(false)}
+          onSelectResult={handleSelectSearchResult}
+        />
+      )}
+
+      {!activeCardId && (() => {
+        void sceneTick;
+        const selectedRt = selectedRichTextId
+          ? richTexts.find((r) => r.id === selectedRichTextId) ?? null
+          : null;
+        const sceneEls = excalidrawAPI
+          ? (excalidrawAPI.getSceneElements() as unknown as {
+              id: string;
+              type: string;
+              isDeleted?: boolean;
+              opacity?: number;
+              locked?: boolean;
+              customData?: Record<string, unknown>;
+            }[])
+          : [];
+        const selEx = selectedIds.length > 0
+          ? sceneEls.filter((el) => !el.isDeleted && selectedIds.includes(el.id))
+          : [];
+        const primaryEx = selEx[0] ?? null;
+        const hasSelection = Boolean(selectedRt || primaryEx);
+        const opacity = selectedRt
+          ? selectedRt.opacity ?? 100
+          : primaryEx?.opacity ?? 100;
+        const selectionLabel = selectedRt
+          ? t.tools.text.name
+          : selEx.length > 1
+            ? `${selEx.length} ${t.boardsDrawer.elementsCount}`
+            : primaryEx?.type === "image"
+              ? t.inspector.kindImage
+              : primaryEx && isInvestigationCard(primaryEx)
+                ? t.inspector.kindCard
+                : t.inspector.kindElement;
+        const layerBadge = selectedRt
+          ? selectedRt.layer === "front"
+            ? t.inspector.layerFront
+            : t.inspector.layerBack
+          : undefined;
+
+        return (
+          <QuickInspector
+            t={t}
+            hasSelection={hasSelection}
+            selectionLabel={selectionLabel}
+            opacity={opacity}
+            isLocked={Boolean(primaryEx?.locked)}
+            canLock={Boolean(primaryEx && !selectedRt)}
+            layerBadge={layerBadge}
+            onOpacityChange={handleInspectorOpacity}
+            onLayerOrder={handleInspectorLayerOrder}
+            onDuplicate={handleInspectorDuplicate}
+            onToggleLock={handleInspectorToggleLock}
+            onDelete={handleInspectorDelete}
+          />
+        );
+      })()}
+
+      {activeCardId && (
+        <CardDetailsDrawer
+          t={t}
+          api={excalidrawAPI}
+          cardId={activeCardId}
+          sceneTick={sceneTick}
+          isFocusActive={focusSeedIds.length === 1 && focusSeedIds[0] === activeCardId}
+          onClose={() => setActiveCardId(null)}
+          onNavigateToElement={handleNavigateToElement}
+          onFocusConnections={handleToggleFocusConnections}
+        />
+      )}
+
       {showTemplates && (
         <TemplatesModal
           t={t}
@@ -1889,6 +2591,15 @@ export const App: React.FC = () => {
         style={{ display: "none" }}
         onChange={handleImportKairoFile}
       />
+
+      {sceneAngleHud && (
+        <div
+          className={`kairo-angle-badge ${isCardinalAngle(sceneAngleHud.deg) ? "is-straight" : ""}`}
+          style={{ left: sceneAngleHud.x, top: sceneAngleHud.y }}
+        >
+          <span>{sceneAngleHud.deg}°</span>
+        </div>
+      )}
 
       {toast && <div className="kairo-toast">{toast}</div>}
     </div>

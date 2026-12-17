@@ -9,6 +9,7 @@ import {
   CaseSensitive,
   Check,
   CheckSquare,
+  ChevronDown,
   Highlighter,
   Link2,
   List,
@@ -17,6 +18,7 @@ import {
   Square,
 } from "lucide-react";
 import { FILL_COLORS, TEXT_AND_STROKE_COLORS, isLightHex } from "./shared";
+import { MIRO_FONT_SIZES } from "../RichTextLayer";
 import type { ToolbarCtx } from "./buildToolbarCtx";
 
 export const TextControls: React.FC<{ ctx: ToolbarCtx }> = ({ ctx }) => {
@@ -58,20 +60,53 @@ export const TextControls: React.FC<{ ctx: ToolbarCtx }> = ({ ctx }) => {
             ))}
           </select>
 
-          <div className="kairo-et-stepper" title={t.elementBar.fontSize}>
+          <div style={{ position: "relative" }}>
             <button
               type="button"
-              onClick={() => handleFontSize((primaryText.fontSize || 20) - 2)}
+              className={`kairo-et-size-trigger ${openPopover === "textFontSize" ? "active" : ""}`}
+              onClick={() =>
+                setOpenPopover(openPopover === "textFontSize" ? null : "textFontSize")
+              }
+              title={t.elementBar.fontSize}
             >
-              −
+              <span>{Math.round(primaryText.fontSize || 20)}</span>
+              <ChevronDown size={13} />
             </button>
-            <span>{Math.round(primaryText.fontSize || 20)}</span>
-            <button
-              type="button"
-              onClick={() => handleFontSize((primaryText.fontSize || 20) + 2)}
-            >
-              +
-            </button>
+            {openPopover === "textFontSize" && (
+              <div className="kairo-et-popover kairo-font-size-menu">
+                <input
+                  type="number"
+                  min={8}
+                  max={288}
+                  className="kairo-font-size-input"
+                  value={Math.round(primaryText.fontSize || 20)}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n) && n >= 8 && n <= 288) {
+                      handleFontSize(n);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") setOpenPopover(null);
+                  }}
+                />
+                <div className="kairo-font-size-list">
+                  {MIRO_FONT_SIZES.map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      className={`kairo-font-size-opt ${Math.round(primaryText.fontSize || 20) === sz ? "active" : ""}`}
+                      onClick={() => {
+                        handleFontSize(sz);
+                        setOpenPopover(null);
+                      }}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <button

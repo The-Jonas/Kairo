@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { Check, Circle, RotateCcw, X } from "lucide-react";
+import { Check, Circle, FlipHorizontal2, RotateCcw, X } from "lucide-react";
 import { syncHistorySnapshot } from "../utils/historySync";
+import { computeCropBoxDrag, type CropHandle } from "../utils/cropMath";
 import type { TranslationDictionary } from "../i18n/translations";
 
 interface ImageCropOverlayProps {
@@ -43,6 +44,8 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
 }) => {
   const [box, setBox] = useState({ left: 0, top: 0, right: 1, bottom: 1 });
   const [preset, setPreset] = useState<CropPreset>("free");
+  const [mirrorLocked, setMirrorLocked] = useState(false);
+  const [altHeld, setAltHeld] = useState(false);
 
   const imgEl = api
     ? ((api.getSceneElements() as unknown as ImageEl[]).find(
@@ -209,14 +212,25 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Alt") setAltHeld(true);
       if (e.key === "Escape") onClose();
       if (e.key === "Enter") {
         e.preventDefault();
         handleApplyCrop();
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Alt") setAltHeld(false);
+    };
+    const onBlur = () => setAltHeld(false);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, [onClose, handleApplyCrop]);
 
   if (!imgEl) return null;
@@ -231,37 +245,18 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
   const cropW = (box.right - box.left) * screenW;
   const cropH = (box.bottom - box.top) * screenH;
 
-  const startDragHandle = (
-    e: React.PointerEvent,
-    handle: "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w"
-  ) => {
+  const startDragHandle = (e: React.PointerEvent, handle: CropHandle) => {
     e.stopPropagation();
     e.preventDefault();
     const startX = e.clientX;
     const startY = e.clientY;
     const startBox = { ...box };
-    const minSpan = 0.08;
 
     const onMove = (ev: PointerEvent) => {
       const dx = (ev.clientX - startX) / Math.max(1, screenW);
       const dy = (ev.clientY - startY) / Math.max(1, screenH);
-      let { left, top, right, bottom } = startBox;
-
-      if (handle === "move") {
-        const w = right - left;
-        const h = bottom - top;
-        left = Math.max(0, Math.min(1 - w, left + dx));
-        top = Math.max(0, Math.min(1 - h, top + dy));
-        right = left + w;
-        bottom = top + h;
-      } else {
-        if (handle.includes("w")) left = Math.max(0, Math.min(right - minSpan, left + dx));
-        if (handle.includes("e")) right = Math.min(1, Math.max(left + minSpan, right + dx));
-        if (handle.includes("n")) top = Math.max(0, Math.min(bottom - minSpan, top + dy));
-        if (handle.includes("s")) bottom = Math.min(1, Math.max(top + minSpan, bottom + dy));
-      }
-
-      setBox({ left, top, right, bottom });
+      const mirror = mirrorLocked || ev.altKey;
+      setBox(computeCropBoxDrag(startBox, handle, dx, dy, mirror));
     };
 
     const onUp = () => {
@@ -420,6 +415,16 @@ export const ImageCropOverlay: React.FC<ImageCropOverlayProps> = ({
         </button>
 
         <div className="kairo-et-sep" />
+
+        <button
+          type="button"
+          className={`kairo-et-btn kairo-et-angle-reset ${mirrorLocked || altHeld ? "active" : ""}`}
+          onClick={() => setMirrorLocked((v) => !v)}
+          title={t.imageTools.mirrorCropHint}
+        >
+          <FlipHorizontal2 size={14} />
+          <span>{t.imageTools.mirrorCrop}</span>
+        </button>
 
         <button
           type="button"
