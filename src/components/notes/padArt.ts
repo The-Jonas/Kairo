@@ -1,68 +1,178 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { convertToExcalidrawElements, FONT_FAMILY } from "@excalidraw/excalidraw";
-import { NOTE_SIZES, type NoteSize } from "./noteModel";
+import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import { noteDimensions, type NoteEl, type NoteShape, type NoteSize } from "./noteModel";
 
 /** Layout of the pad image, in scene px: transparent margin for the shadow, card, title band, stack. */
-export const PAD_M = 28;
-export const PAD_TITLE_H = 100;
-export const PAD_INSET = 32;
+export const PAD_M = 24;
+export const PAD_TITLE_H = 88;
+export const PAD_INSET = 24;
 
-export const padDims = (size: NoteSize) => {
-  const s = NOTE_SIZES[size];
-  return { s, w: s + PAD_INSET * 2 + PAD_M * 2, h: s + PAD_TITLE_H + PAD_INSET + PAD_M * 2 };
+export const padDims = (
+  size: NoteSize,
+  shape: NoteShape = "square",
+  titleH: number = PAD_TITLE_H
+) => {
+  const { w: sw, h: sh } = noteDimensions(size, shape);
+  return {
+    sw,
+    sh,
+    s: sh,
+    titleH,
+    w: sw + PAD_INSET * 2 + PAD_M * 2,
+    h: sh + titleH + PAD_INSET + PAD_M * 2,
+  };
 };
 
-function shade(hex: string, amt: number) {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number) => Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt);
+/** Live scaled scene-space geometry of a pad, so resizing the pad scales its title, stack & peeled notes 1:1. */
+export function padGeometry(pad: NoteEl) {
+  const size: NoteSize = pad.customData?.size ?? "M";
+  const shape: NoteShape = pad.customData?.shape ?? "square";
+  const titleH = pad.customData?.titleH ?? (shape === "rect" ? 74 : PAD_TITLE_H);
+  const base = padDims(size, shape, titleH);
+  const scaleX = pad.width / Math.max(1, base.w);
+  const scaleY = pad.height / Math.max(1, base.h);
+  return {
+    size,
+    shape,
+    titleH,
+    base,
+    scaleX,
+    scaleY,
+    stackX: pad.x + (PAD_M + PAD_INSET) * scaleX,
+    stackY: pad.y + (PAD_M + titleH) * scaleY,
+    stackW: base.sw * scaleX,
+    stackH: base.sh * scaleY,
+    titleX: pad.x + (PAD_M + PAD_INSET - 6) * scaleX,
+    titleY: pad.y + (PAD_M + 10) * scaleY,
+    titleW: (base.sw + 12) * scaleX,
+    titleScale: Math.min(scaleX, scaleY),
+  };
+}
+
+export function shadeHex(hex: string, amt: number): string {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return hex;
+  const n = parseInt(clean, 16);
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  const f = (v: number) => clamp(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt);
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
-/** Pad drawn as an SVG: card with soft shadow, a stack of sheets with depth, and a curled top sheet. */
-export function padSvg(color: string, size: NoteSize) {
-  const { s, w, h } = padDims(size);
-  const x = PAD_M + PAD_INSET, y = PAD_M + PAD_TITLE_H;
-  const cw = w - PAD_M * 2, ch = h - PAD_M * 2;
-  const dark = shade(color, -0.17), mid = shade(color, -0.06), hi = shade(color, 0.22);
+/**
+ * Miro-style white card SVG with the exact rest-state Bezier sticky stack baked in.
+ * Because the rest state lives inside Excalidraw's own canvas, any sticky note, image, or shape
+ * above the pad naturally passes OVER it; NoteBadges only mounts the animated overlay during hover/peel.
+ */
+export function padSvg(
+  color: string,
+  size: NoteSize,
+  shape: NoteShape = "square",
+  titleH: number = PAD_TITLE_H
+) {
+  const { sw, sh, w, h } = padDims(size, shape, titleH);
+  const cw = w - PAD_M * 2;
+  const ch = h - PAD_M * 2;
+  const sx = PAD_M + PAD_INSET;
+  const sy = PAD_M + titleH;
+
+  const baseDark = shadeHex(color, -0.22);
+  const underTop = shadeHex(color, -0.36);
+  const underMid = shadeHex(color, -0.14);
+  const underBot = shadeHex(color, -0.02);
+  const topHi = shadeHex(color, 0.14);
+  const topMid = shadeHex(color, 0.03);
+
+  const leftX = (sx - 0.01 * sw).toFixed(2);
+  const leftY = (sy + 0.875 * sh).toFixed(2);
+  const rightEdgeY = (sy + 0.7 * sh).toFixed(2);
+  const rightCtrlX = (sx + 1.004 * sw).toFixed(2);
+  const rightCtrlY = (sy + 0.77 * sh).toFixed(2);
+  const rightTipX = (sx + 1.018 * sw).toFixed(2);
+  const rightTipY = (sy + 0.805 * sh).toFixed(2);
+  const c1X = (sx + 0.84 * sw).toFixed(2);
+  const c1Y = (sy + 0.84 * sh).toFixed(2);
+  const c2X = (sx + 0.45 * sw).toFixed(2);
+  const c2Y = (sy + 0.875 * sh).toFixed(2);
+
+  const topSheetPath = `M ${sx} ${sy} L ${sx + sw} ${sy} L ${sx + sw} ${rightEdgeY} Q ${rightCtrlX} ${rightCtrlY} ${rightTipX} ${rightTipY} C ${c1X} ${c1Y}, ${c2X} ${c2Y}, ${leftX} ${leftY} Z`;
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
 <defs>
-<filter id="a" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#0f172a" flood-opacity=".2"/></filter>
-<filter id="b" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#0f172a" flood-opacity=".3"/></filter>
-<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${hi}"/></linearGradient>
-<linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hi}"/><stop offset="1" stop-color="${dark}"/></linearGradient>
+  <filter id="cardSh" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0f172a" flood-opacity=".18"/>
+  </filter>
+  <filter id="stackSh" x="-12%" y="-10%" width="124%" height="130%">
+    <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0f172a" flood-opacity=".18"/>
+  </filter>
+  <linearGradient id="underG" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="${underTop}"/>
+    <stop offset="48%" stop-color="${underMid}"/>
+    <stop offset="100%" stop-color="${underBot}"/>
+  </linearGradient>
+  <linearGradient id="topG" x1="0" y1="0" x2="0.85" y2="1">
+    <stop offset="0%" stop-color="${color}"/>
+    <stop offset="55%" stop-color="${topMid}"/>
+    <stop offset="100%" stop-color="${topHi}"/>
+  </linearGradient>
 </defs>
-<rect x="${PAD_M}" y="${PAD_M}" width="${cw}" height="${ch}" rx="20" fill="#fff" stroke="#e2e8f0" filter="url(#a)"/>
-<g filter="url(#b)"><rect x="${x}" y="${y + s * 0.8}" width="${s}" height="${s * 0.2}" fill="${dark}"/>
-<rect x="${x}" y="${y + s * 0.78}" width="${s}" height="${s * 0.1}" fill="${mid}"/></g>
-<path d="M${x} ${y}H${x + s}V${y + s * 0.84}C${x + s * 0.72} ${y + s * 0.92} ${x + s * 0.3} ${y + s * 0.8} ${x} ${y + s * 0.9}Z" fill="url(#g)"/>
-<path d="M${x + s} ${y + s * 0.84}C${x + s * 0.94} ${y + s * 0.84} ${x + s * 0.9} ${y + s * 0.88} ${x + s * 0.87} ${y + s * 0.935}C${x + s * 0.93} ${y + s * 0.9} ${x + s * 0.98} ${y + s * 0.88} ${x + s} ${y + s * 0.84}Z" fill="url(#c)"/>
+<rect x="${PAD_M}" y="${PAD_M}" width="${cw}" height="${ch}" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5" filter="url(#cardSh)"/>
+<g filter="url(#stackSh)">
+  <rect x="${sx}" y="${(sy + sh * 0.88).toFixed(2)}" width="${sw}" height="${(sh * 0.12).toFixed(2)}" fill="${baseDark}"/>
+  <rect x="${sx}" y="${(sy + sh * 0.48).toFixed(2)}" width="${sw}" height="${(sh * 0.415).toFixed(2)}" fill="url(#underG)"/>
+</g>
+<path d="${topSheetPath}" fill="url(#topG)"/>
 </svg>`;
 }
 
-/** Registers the pad image with Excalidraw and returns its fileId. */
-export function registerPadFile(api: ExcalidrawImperativeAPI, color: string, size: NoteSize) {
-  const id = `kairo-pad-${color.slice(1)}-${size}`;
-  const dataURL = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(padSvg(color, size))))}`;
+/** Registers the pad card image with Excalidraw and returns its fileId. */
+export function registerPadFile(
+  api: ExcalidrawImperativeAPI,
+  color: string,
+  size: NoteSize,
+  shape: NoteShape = "square",
+  titleH: number = PAD_TITLE_H
+) {
+  const roundedH = Math.round(titleH);
+  const id = `kairo-pad-card-${color.replace("#", "")}-${size}-${shape}-${roundedH}-v5`;
+  const dataURL = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(padSvg(color, size, shape, roundedH))))}`;
   api.addFiles([{ id, mimeType: "image/svg+xml", dataURL, created: Date.now() }] as never);
   return id;
 }
 
-/** Pad = one image (card + stack art) plus a title text, grouped. */
+/** Pad = single card image element carrying its editable title, dynamic header height, color, size, shape, and tags. */
 export function createPadElements(
-  api: ExcalidrawImperativeAPI, x: number, y: number, color: string, size: NoteSize, title: string
+  api: ExcalidrawImperativeAPI,
+  x: number,
+  y: number,
+  color: string,
+  size: NoteSize,
+  title: string,
+  shape: NoteShape = "square"
 ) {
-  const { w, h } = padDims(size);
-  const gid = `pad-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const ox = x - w / 2, oy = y - h / 2;
-  const els = convertToExcalidrawElements([
+  const cleanTitle = title.replace(/\n+/g, " ");
+  const initialTitleH = shape === "rect" ? 74 : PAD_TITLE_H;
+  const { w, h } = padDims(size, shape, initialTitleH);
+  const ox = x - w / 2;
+  const oy = y - h / 2;
+  return convertToExcalidrawElements([
     {
-      type: "image", x: ox, y: oy, width: w, height: h, fileId: registerPadFile(api, color, size), status: "saved",
-      customData: { kairoNote: "pad", size, color, round: true },
-    } as never,
-    {
-      type: "text", x: ox + PAD_M + PAD_INSET, y: oy + PAD_M + 26, text: title, fontSize: 24,
-      fontFamily: FONT_FAMILY.Nunito, strokeColor: "#0f172a",
+      type: "image",
+      x: ox,
+      y: oy,
+      width: w,
+      height: h,
+      fileId: registerPadFile(api, color, size, shape, initialTitleH),
+      status: "saved",
+      customData: {
+        kairoNote: "pad",
+        size,
+        shape,
+        color,
+        round: false,
+        tags: [],
+        title: cleanTitle,
+        titleH: initialTitleH,
+      },
     } as never,
   ]);
-  return els.map((e) => ({ ...e, groupIds: [gid] }));
 }

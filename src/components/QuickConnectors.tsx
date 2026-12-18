@@ -481,7 +481,16 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
   ) => {
     e.stopPropagation();
     e.preventDefault();
+
+    // Double-clicking an existing bend pole removes it immediately (steps the curve back cleanly!)
+    if (!isMidpointInsert && !arrow.elbowed && e.detail >= 2) {
+      handleRemoveArrowPole(arrow, pointIndex);
+      return;
+    }
+
     onArrowEditActiveChange?.(true);
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
     const initialWorld: [number, number][] = (arrow.points || []).map(([px, py]) => [
       arrow.x + px,
       arrow.y + py,
@@ -498,43 +507,44 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
 
       let segStartIdx = pointIndex;
       let segEndIdx = pointIndex + 1;
-
-      if (isStartSeg && isEndSeg) {
-        // 2-point elbow -> turn into 4-point Z-step
-        const midX = (p1[0] + p2[0]) / 2;
-        const midY = (p1[1] + p2[1]) / 2;
-        if (isHorizontal) {
-          workingPoints.splice(1, 0, [p1[0], midY], [p2[0], midY]);
-        } else {
-          workingPoints.splice(1, 0, [midX, p1[1]], [midX, p2[1]]);
-        }
-        segStartIdx = 1;
-        segEndIdx = 2;
-      } else if (isStartSeg) {
-        // Insert a 90-degree jog after start point so start stays anchored
-        const midX = (p1[0] + p2[0]) / 2;
-        const midY = (p1[1] + p2[1]) / 2;
-        if (isHorizontal) {
-          workingPoints.splice(1, 0, [midX, p1[1]], [midX, p1[1]]);
-        } else {
-          workingPoints.splice(1, 0, [p1[0], midY], [p1[0], midY]);
-        }
-        segStartIdx = 2;
-        segEndIdx = 3;
-      } else if (isEndSeg) {
-        // Insert a 90-degree jog before end point so end stays anchored
-        const midX = (p1[0] + p2[0]) / 2;
-        const midY = (p1[1] + p2[1]) / 2;
-        if (isHorizontal) {
-          workingPoints.splice(pointIndex + 1, 0, [midX, p2[1]], [midX, p2[1]]);
-        } else {
-          workingPoints.splice(pointIndex + 1, 0, [p2[0], midY], [p2[0], midY]);
-        }
-        segStartIdx = pointIndex;
-        segEndIdx = pointIndex + 1;
-      }
+      let moved = false;
 
       const onMove = (ev: PointerEvent) => {
+        if (!moved && Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY) < 4) return;
+        if (!moved) {
+          moved = true;
+          if (isStartSeg && isEndSeg) {
+            const midX = (p1[0] + p2[0]) / 2;
+            const midY = (p1[1] + p2[1]) / 2;
+            if (isHorizontal) {
+              workingPoints.splice(1, 0, [p1[0], midY], [p2[0], midY]);
+            } else {
+              workingPoints.splice(1, 0, [midX, p1[1]], [midX, p2[1]]);
+            }
+            segStartIdx = 1;
+            segEndIdx = 2;
+          } else if (isStartSeg) {
+            const midX = (p1[0] + p2[0]) / 2;
+            const midY = (p1[1] + p2[1]) / 2;
+            if (isHorizontal) {
+              workingPoints.splice(1, 0, [midX, p1[1]], [midX, p1[1]]);
+            } else {
+              workingPoints.splice(1, 0, [p1[0], midY], [p1[0], midY]);
+            }
+            segStartIdx = 2;
+            segEndIdx = 3;
+          } else if (isEndSeg) {
+            const midX = (p1[0] + p2[0]) / 2;
+            const midY = (p1[1] + p2[1]) / 2;
+            if (isHorizontal) {
+              workingPoints.splice(pointIndex + 1, 0, [midX, p2[1]], [midX, p2[1]]);
+            } else {
+              workingPoints.splice(pointIndex + 1, 0, [p2[0], midY], [p2[0], midY]);
+            }
+            segStartIdx = pointIndex;
+            segEndIdx = pointIndex + 1;
+          }
+        }
         const [sx, sy] = toScene(ev.clientX, ev.clientY);
         if (isHorizontal) {
           workingPoints[segStartIdx] = [workingPoints[segStartIdx][0], sy];
@@ -549,7 +559,9 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
       const onUp = () => {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
-        updateArrowPoints(arrow.id, workingPoints, false, undefined, true);
+        if (moved) {
+          updateArrowPoints(arrow.id, workingPoints, false, undefined, true);
+        }
         window.requestAnimationFrame(() => onArrowEditActiveChange?.(false));
       };
 
@@ -559,15 +571,20 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
     }
 
     let activeIdx = pointIndex;
-    if (isMidpointInsert) {
-      const p1 = workingPoints[pointIndex];
-      const p2 = workingPoints[pointIndex + 1];
-      const mid: [number, number] = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
-      workingPoints.splice(pointIndex + 1, 0, mid);
-      activeIdx = pointIndex + 1;
-    }
+    let moved = false;
 
     const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY) < 4) return;
+      if (!moved) {
+        moved = true;
+        if (isMidpointInsert) {
+          const p1 = workingPoints[pointIndex];
+          const p2 = workingPoints[pointIndex + 1];
+          const mid: [number, number] = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+          workingPoints.splice(pointIndex + 1, 0, mid);
+          activeIdx = pointIndex + 1;
+        }
+      }
       const [sx, sy] = toScene(ev.clientX, ev.clientY);
       workingPoints[activeIdx] = [sx, sy];
       updateArrowPoints(arrow.id, workingPoints, Boolean(arrow.roundness));
@@ -576,7 +593,9 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      updateArrowPoints(arrow.id, workingPoints, Boolean(arrow.roundness), undefined, true);
+      if (moved) {
+        updateArrowPoints(arrow.id, workingPoints, Boolean(arrow.roundness), undefined, true);
+      }
       window.requestAnimationFrame(() => onArrowEditActiveChange?.(false));
     };
 
@@ -590,7 +609,7 @@ export const QuickConnectors: React.FC<QuickConnectorsProps> = ({
     const worldPts: [number, number][] = pts
       .filter((_, i) => i !== pointIndex)
       .map(([px, py]) => [arrow.x + px, arrow.y + py]);
-    updateArrowPoints(arrow.id, worldPts, false, undefined, true);
+    updateArrowPoints(arrow.id, worldPts, Boolean(arrow.roundness), undefined, true);
   };
 
   const arrowColor = darkBg ? "#facc15" : "#4f46e5";

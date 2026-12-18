@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlignCenter,
   AlignLeft,
@@ -25,6 +25,13 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { KairoRichText } from "../types/kairo";
 import type { TranslationDictionary } from "../i18n/translations";
 import { computeSnap, type SnapBox, type SnapGuideLine } from "../utils/snapGuides";
+import { computeFloatingBarPosition } from "../utils/floatingBarPosition";
+import {
+  getAttachableCenter,
+  transformExcalidrawElWithImage,
+  type AttachableExcalidrawEl,
+  type ImageRect,
+} from "../utils/imageAttachment";
 import {
   isCardinalAngle,
   normalizeDegrees,
@@ -112,6 +119,8 @@ type ExEl = {
   y: number;
   width: number;
   height: number;
+  angle?: number;
+  backgroundColor?: string;
   isDeleted?: boolean;
   containerId?: string | null;
   boundElements?: readonly { id: string; type: string }[] | null;
@@ -122,6 +131,44 @@ type ExEl = {
   updated?: number;
   customData?: Record<string, unknown>;
 };
+
+/** True if an opaque Excalidraw element (image, filled shape, or native text) covers (sx, sy). */
+function isPointCoveredByOpaqueExcalidraw(
+  api: ExcalidrawImperativeAPI | null,
+  sx: number,
+  sy: number
+): boolean {
+  if (!api) return false;
+  const els = api.getSceneElements() as unknown as ExEl[];
+  for (let i = els.length - 1; i >= 0; i--) {
+    const el = els[i];
+    if (el.isDeleted || el.containerId) continue;
+    const isOpaque =
+      el.type === "image" ||
+      el.type === "text" ||
+      ((el.type === "rectangle" || el.type === "ellipse" || el.type === "diamond") &&
+        Boolean(el.backgroundColor) &&
+        el.backgroundColor !== "transparent");
+    if (!isOpaque) continue;
+
+    let lx = sx;
+    let ly = sy;
+    if (el.angle) {
+      const cx = el.x + el.width / 2;
+      const cy = el.y + el.height / 2;
+      const cos = Math.cos(-el.angle);
+      const sin = Math.sin(-el.angle);
+      const dx = sx - cx;
+      const dy = sy - cy;
+      lx = cx + dx * cos - dy * sin;
+      ly = cy + dx * sin + dy * cos;
+    }
+    if (lx >= el.x && lx <= el.x + el.width && ly >= el.y && ly <= el.y + el.height) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function getSideAnchorScene(
   x: number,
@@ -217,9 +264,22 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
   });
 
   const barRef = useRef<HTMLDivElement>(null);
+  const [rtBarSize, setRtBarSize] = useState<{ w: number; h: number }>({ w: 520, h: 46 });
   const boxRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    if (w > 0 && h > 0 && (Math.abs(w - rtBarSize.w) > 2 || Math.abs(h - rtBarSize.h) > 2)) {
+      setRtBarSize({ w, h });
+    }
+  });
   const editorRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const savedRangeRef = useRef<Range | null>(null);
+  const suppressNextOutsideRef = useRef(false);
+  const lastTapRef = useRef<{ id: string; time: number; x: number; y: number } | null>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
@@ -331,6 +391,88 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
     [onDelete, onUpdate]
   );
 
+  const collectAttachedStrokes = useCallback(
+    (item: KairoRichText, boxW: number, boxH: number): Map<string, AttachableExcalidrawEl & { angle?: number }> => {
+      const map = new Map<string, AttachableExcalidrawEl & { angle?: number }>();
+      if (!api) return map;
+      const els = api.getSceneElements() as unknown as (AttachableExcalidrawEl & { angle?: number })[];
+      const cx = item.x + boxW / 2;
+      const cy = item.y + boxH / 2;
+      const rotRad = -((item.rotation ?? 0) * Math.PI) / 180;
+      const margin = 12;
+      for (const el of els) {
+        if (el.isDeleted || el.locked || el.type !== "freedraw") continue;
+        const [ex, ey] = getAttachableCenter(el);
+        const dx = ex - cx;
+        const dy = ey - cy;
+        const lx = dx * Math.cos(rotRad) - dy * Math.sin(rotRad);
+        const ly = dx * Math.sin(rotRad) + dy * Math.cos(rotRad);
+        if (Math.abs(lx) <= boxW / 2 + margin && Math.abs(ly) <= boxH / 2 + margin) {
+          map.set(el.id, {
+            ...el,
+            points: el.points ? el.points.map(([px, py]): [number, number] => [px, py]) : el.points,
+          });
+        }
+      }
+      return map;
+    },
+    [api]
+  );
+
+  const applyStrokeUpdates = useCallback(
+    (
+      updater: (orig: AttachableExcalidrawEl & { angle?: number }) => AttachableExcalidrawEl & { angle?: number },
+      attached: Map<string, AttachableExcalidrawEl & { angle?: number }>
+    ) => {
+      if (!api || attached.size === 0) return;
+      const els = api.getSceneElements() as unknown as (AttachableExcalidrawEl & { angle?: number })[];
+      let changed = false;
+      const next = els.map((el) => {
+        const snap = attached.get(el.id);
+        if (!snap) return el;
+        changed = true;
+        return updater(snap);
+      });
+      if (changed) {
+        api.updateScene({
+          elements: next as never,
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+    },
+    [api]
+  );
+
+  const deleteWithAttachedStrokes = useCallback(
+    (id: string) => {
+      const target = itemsRef.current.find((i) => i.id === id);
+      if (api && target) {
+        const boxEl = boxRefs.current[id];
+        const boxW = boxEl ? boxEl.offsetWidth : target.width;
+        const boxH = boxEl ? boxEl.offsetHeight : target.fontSize * target.lineHeight + 12;
+        const attached = collectAttachedStrokes(target, boxW, boxH);
+        if (attached.size > 0) {
+          const els = api.getSceneElements() as unknown as ExEl[];
+          api.updateScene({
+            elements: els.map((el) =>
+              attached.has(el.id)
+                ? {
+                    ...el,
+                    isDeleted: true,
+                    version: (el.version ?? 0) + 1,
+                    versionNonce: Math.floor(Math.random() * 2_000_000_000),
+                  }
+                : el
+            ) as never,
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+        }
+      }
+      onDelete(id);
+    },
+    [api, collectAttachedStrokes, onDelete]
+  );
+
   useEffect(() => {
     setOpenPopover(null);
     if (editingId && editingId !== selectedId) {
@@ -340,6 +482,10 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
+      if (suppressNextOutsideRef.current) {
+        suppressNextOutsideRef.current = false;
+        return;
+      }
       const target = e.target as Node;
       if (barRef.current && barRef.current.contains(target)) return;
       if ((target as HTMLElement | null)?.closest?.(".kairo-quick-inspector")) return;
@@ -376,7 +522,7 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         e.stopPropagation();
-        onDelete(selectedId);
+        deleteWithAttachedStrokes(selectedId);
       } else if (e.key === "Enter") {
         e.preventDefault();
         e.stopPropagation();
@@ -400,7 +546,7 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
       document.removeEventListener("mousedown", onOutside);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [selectedId, editingId, onSelect, onDelete, finishEditing]);
+  }, [selectedId, editingId, onSelect, deleteWithAttachedStrokes, finishEditing]);
 
   const refreshFormatState = useCallback(() => {
     if (!editingId) {
@@ -622,13 +768,34 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
     [api]
   );
 
-  const startDragMove = (e: React.PointerEvent, item: KairoRichText) => {
+  const enterEditMode = useCallback(
+    (id: string) => {
+      onSelect(id);
+      setEditingId(id);
+      requestAnimationFrame(() => {
+        const ed = editorRefs.current[id];
+        if (!ed) return;
+        ed.focus();
+        const range = document.createRange();
+        range.selectNodeContents(ed);
+        range.collapse(false);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      });
+    },
+    [onSelect]
+  );
+
+  const startDragMove = (e: React.PointerEvent | PointerEvent, item: KairoRichText) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     onSelect(item.id);
 
     const startX = e.clientX;
     const startY = e.clientY;
+    const startScrollX = api ? api.getAppState().scrollX : viewport.scrollX;
+    const startScrollY = api ? api.getAppState().scrollY : viewport.scrollY;
     const origX = item.x;
     const origY = item.y;
     const origRot = item.rotation ?? 0;
@@ -637,17 +804,20 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
     const boxH = boxEl ? boxEl.offsetHeight : item.fontSize * item.lineHeight + 12;
     const snapTargets = collectSnapTargets(item.id);
     const snapThresholdScene = 7 / viewport.zoom;
+    let attachedStrokes = collectAttachedStrokes(item, boxW, boxH);
 
     let activeId = item.id;
     let duplicated = false;
     let moved = false;
 
     const onMove = (ev: PointerEvent) => {
+      const currScrollX = api ? api.getAppState().scrollX : startScrollX;
+      const currScrollY = api ? api.getAppState().scrollY : startScrollY;
       const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
-      if (!moved && dist < 4) return;
+      if (!moved && dist < 4 && currScrollX === startScrollX && currScrollY === startScrollY) return;
       moved = true;
 
-      // Alt+Drag duplicates text smoothly (Miro behavior)
+      // Alt+Drag duplicates text smoothly (Miro behavior), along with any attached highlighter strokes
       if (ev.altKey && !duplicated) {
         duplicated = true;
         const createdId = onDuplicate(item.id, { x: origX, y: origY });
@@ -655,16 +825,47 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
           activeId = createdId;
           // Also allow snapping against the original text!
           snapTargets.push({ id: item.id, x: origX, y: origY, width: boxW, height: boxH });
+          if (api && attachedStrokes.size > 0) {
+            const clonedMap = new Map<string, AttachableExcalidrawEl & { angle?: number }>();
+            const clones: (AttachableExcalidrawEl & { angle?: number })[] = [];
+            for (const orig of attachedStrokes.values()) {
+              const newStrokeId = `hl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+              const clone = {
+                ...orig,
+                id: newStrokeId,
+                points: orig.points ? orig.points.map(([px, py]): [number, number] => [px, py]) : orig.points,
+                version: 1,
+                versionNonce: Math.floor(Math.random() * 2_000_000_000),
+              };
+              clonedMap.set(newStrokeId, clone);
+              clones.push(clone);
+            }
+            api.updateScene({
+              elements: [...api.getSceneElements(), ...clones] as never,
+              captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+            });
+            attachedStrokes = clonedMap;
+          }
         }
       }
 
-      const rawX = origX + (ev.clientX - startX) / viewport.zoom;
-      const rawY = origY + (ev.clientY - startY) / viewport.zoom;
+      const rawX = origX + (ev.clientX - startX) / viewport.zoom - (currScrollX - startScrollX);
+      const rawY = origY + (ev.clientY - startY) / viewport.zoom - (currScrollY - startScrollY);
 
       if (ev.ctrlKey || ev.metaKey) {
         setGuides([]);
         onUpdate(activeId, { x: rawX, y: rawY });
         syncConnectedArrows(activeId, rawX, rawY, boxW, boxH, origRot);
+        applyStrokeUpdates(
+          (s) => ({
+            ...s,
+            x: s.x + (rawX - origX),
+            y: s.y + (rawY - origY),
+            version: (s.version ?? 0) + 1,
+            versionNonce: Math.floor(Math.random() * 2_000_000_000),
+          }),
+          attachedStrokes
+        );
         return;
       }
 
@@ -676,17 +877,99 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
       setGuides(snap.guides);
       onUpdate(activeId, { x: snap.x, y: snap.y });
       syncConnectedArrows(activeId, snap.x, snap.y, boxW, boxH, origRot);
+      applyStrokeUpdates(
+        (s) => ({
+          ...s,
+          x: s.x + (snap.x - origX),
+          y: s.y + (snap.y - origY),
+          version: (s.version ?? 0) + 1,
+          versionNonce: Math.floor(Math.random() * 2_000_000_000),
+        }),
+        attachedStrokes
+      );
     };
 
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       setGuides([]);
+      if (moved) {
+        lastTapRef.current = null;
+        return;
+      }
+      const now = Date.now();
+      const prev = lastTapRef.current;
+      if (
+        prev &&
+        prev.id === item.id &&
+        now - prev.time < 380 &&
+        Math.hypot(startX - prev.x, startY - prev.y) < 10
+      ) {
+        lastTapRef.current = null;
+        enterEditMode(item.id);
+      } else {
+        lastTapRef.current = { id: item.id, time: now, x: startX, y: startY };
+      }
     };
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
+
+  // Keep a ref to the latest drag starter so the capture-phase back-layer listener always uses fresh closures.
+  const backLayerDragRef = useRef<(e: PointerEvent) => void>(() => {});
+  backLayerDragRef.current = (e: PointerEvent) => {
+    if (!interactive || spacePanning || e.button !== 0) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (!targetEl?.closest?.(".kairo-canvas-host")) return;
+
+    const sx = e.clientX / viewport.zoom - viewport.scrollX;
+    const sy = e.clientY / viewport.zoom - viewport.scrollY;
+    const padScene = 4 / Math.max(0.1, viewport.zoom);
+
+    let hitItem: KairoRichText | null = null;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      if (item.layer === "front" || item.id === selectedId || item.id === editingId) continue;
+      const boxEl = boxRefs.current[item.id];
+      const boxW = boxEl ? boxEl.offsetWidth : item.width;
+      const boxH = boxEl ? boxEl.offsetHeight : item.fontSize * item.lineHeight + 12;
+      const cx = item.x + boxW / 2;
+      const cy = item.y + boxH / 2;
+      const rotRad = -((item.rotation ?? 0) * Math.PI) / 180;
+      const dx = sx - cx;
+      const dy = sy - cy;
+      const lx = dx * Math.cos(rotRad) - dy * Math.sin(rotRad);
+      const ly = dx * Math.sin(rotRad) + dy * Math.cos(rotRad);
+      if (Math.abs(lx) <= boxW / 2 + padScene && Math.abs(ly) <= boxH / 2 + padScene) {
+        hitItem = item;
+        break;
+      }
+    }
+    if (!hitItem) return;
+    if (isPointCoveredByOpaqueExcalidraw(api, sx, sy)) return;
+
+    e.stopPropagation();
+    e.preventDefault();
+    suppressNextOutsideRef.current = true;
+    window.setTimeout(() => {
+      suppressNextOutsideRef.current = false;
+    }, 120);
+    if (editingId && editingId !== hitItem.id) {
+      finishEditing(editingId);
+    }
+    startDragMove(e, hitItem);
+  };
+
+  useEffect(() => {
+    const onPointerDownCapture = (e: PointerEvent) => {
+      backLayerDragRef.current(e);
+    };
+    document.addEventListener("pointerdown", onPointerDownCapture, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDownCapture, true);
+    };
+  }, []);
 
   const startRotate = (e: React.PointerEvent, item: KairoRichText) => {
     e.stopPropagation();
@@ -698,14 +981,32 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
     const cyScreen = toScreenY(item.y + boxH / 2);
     const startPointerDeg = (Math.atan2(e.clientY - cyScreen, e.clientX - cxScreen) * 180) / Math.PI;
     const origRot = item.rotation ?? 0;
+    const cxScene = item.x + boxW / 2;
+    const cyScene = item.y + boxH / 2;
+    const attachedStrokes = collectAttachedStrokes(item, boxW, boxH);
 
     setRotationHud({ x: e.clientX, y: e.clientY - 28, deg: normalizeDegrees(origRot) });
 
     const onMove = (ev: PointerEvent) => {
       const currDeg = (Math.atan2(ev.clientY - cyScreen, ev.clientX - cxScreen) * 180) / Math.PI;
       const snapped = snapAngleDegrees(origRot + (currDeg - startPointerDeg), ev.shiftKey, 3);
+      const deltaDeg = snapped - origRot;
+      const deltaRad = (deltaDeg * Math.PI) / 180;
       onUpdate(item.id, { rotation: snapped });
       syncConnectedArrows(item.id, item.x, item.y, boxW, boxH, snapped);
+      applyStrokeUpdates((s) => {
+        const scx = s.x + s.width / 2;
+        const scy = s.y + s.height / 2;
+        const [ncx, ncy] = rotatePointAround(scx, scy, cxScene, cyScene, deltaDeg);
+        return {
+          ...s,
+          x: ncx - s.width / 2,
+          y: ncy - s.height / 2,
+          angle: (s.angle ?? 0) + deltaRad,
+          version: (s.version ?? 0) + 1,
+          versionNonce: Math.floor(Math.random() * 2_000_000_000),
+        };
+      }, attachedStrokes);
       setRotationHud({ x: ev.clientX, y: ev.clientY - 28, deg: snapped });
     };
 
@@ -907,6 +1208,8 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
     const origCenterY = origY + origH / 2;
     const isLeft = corner === "nw" || corner === "sw";
     const isTop = corner === "nw" || corner === "ne";
+    const prevRect: ImageRect = { x: origX, y: origY, width: origW, height: origH };
+    const attachedStrokes = collectAttachedStrokes(item, origW, origH);
 
     const onMove = (ev: PointerEvent) => {
       const dx = (ev.clientX - startX) / viewport.zoom;
@@ -916,12 +1219,16 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
       const realScale = nextFont / origFont;
       const nextW = Math.max(50, Math.round(origW * realScale));
       const nextH = origH * realScale;
+      const nextX = ev.altKey ? origCenterX - nextW / 2 : isLeft ? origX + (origW - nextW) : origX;
+      const nextY = ev.altKey ? origCenterY - nextH / 2 : isTop ? origY + (origH - nextH) : origY;
       onUpdate(item.id, {
         fontSize: nextFont,
         ...(item.autoWidth === false ? { width: nextW } : {}),
-        x: ev.altKey ? origCenterX - nextW / 2 : isLeft ? origX + (origW - nextW) : origX,
-        y: ev.altKey ? origCenterY - nextH / 2 : isTop ? origY + (origH - nextH) : origY,
+        x: nextX,
+        y: nextY,
       });
+      const nextRect: ImageRect = { x: nextX, y: nextY, width: nextW, height: nextH };
+      applyStrokeUpdates((s) => transformExcalidrawElWithImage(s, prevRect, nextRect), attachedStrokes);
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -1086,8 +1393,8 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
               className={`kairo-rt-box ${isSelected ? "selected" : ""} ${isEditing ? "editing" : ""}`}
               style={{
                 position: "relative",
-                width: "fit-content",
-                maxWidth: isAutoW ? 920 : item.width,
+                width: isAutoW ? "fit-content" : item.width,
+                maxWidth: isAutoW ? "none" : item.width,
                 minWidth: 12,
                 transform: rot ? `rotate(${rot}deg)` : undefined,
                 transformOrigin: "center center",
@@ -1104,12 +1411,18 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
                 borderRadius: hasBoxStyle ? 6 : 0,
                 padding: hasBoxStyle ? "6px 10px" : "0 1px",
                 opacity: (item.opacity ?? 100) / 100,
-                cursor: isEditing ? "text" : isSelected ? "grab" : "default",
+                cursor: isEditing ? "text" : "grab",
                 pointerEvents: !isEditing && (!interactive || spacePanning) ? "none" : "auto",
               }}
               onPointerDown={(e) => {
                 if (e.button === 1) return; // middle-button pan falls through
                 if (isEditing) {
+                  // Clicking directly on the outer box border/padding exits edit mode and drags the box
+                  if (e.target === e.currentTarget && e.button === 0) {
+                    finishEditing(item.id);
+                    startDragMove(e, item);
+                    return;
+                  }
                   e.stopPropagation();
                   return;
                 }
@@ -1117,19 +1430,9 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
               }}
               onDoubleClick={(e) => {
                 e.stopPropagation();
-                onSelect(item.id);
-                setEditingId(item.id);
-                requestAnimationFrame(() => {
-                  const ed = editorRefs.current[item.id];
-                  if (!ed) return;
-                  ed.focus();
-                  const range = document.createRange();
-                  range.selectNodeContents(ed);
-                  range.collapse(false);
-                  const sel = window.getSelection();
-                  sel?.removeAllRanges();
-                  sel?.addRange(range);
-                });
+                if (!isEditing) {
+                  enterEditMode(item.id);
+                }
               }}
             >
               {isSelected && (
@@ -1232,11 +1535,26 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
         );
       })}
 
-      {/* Floating Rich Text Toolbar */}
-      {selectedItem && (
+      {/* Floating Rich Text Toolbar (smart Miro-style above/below positioning) */}
+      {selectedItem && (() => {
+        const boxEl = boxRefs.current[selectedItem.id];
+        const rect = boxEl?.getBoundingClientRect();
+        const fallbackW = selectedItem.width * viewport.zoom;
+        const fallbackH = selectedItem.fontSize * selectedItem.lineHeight * viewport.zoom;
+        const anchor = rect && rect.width > 0
+          ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+          : {
+              left: toScreenX(selectedItem.x),
+              top: toScreenY(selectedItem.y),
+              right: toScreenX(selectedItem.x) + fallbackW,
+              bottom: toScreenY(selectedItem.y) + fallbackH,
+            };
+        const rtPos = computeFloatingBarPosition(anchor, rtBarSize.w, rtBarSize.h, toolbarAtTop);
+        return (
         <div
           ref={barRef}
-          className={`kairo-element-toolbar ${toolbarAtTop ? "below-top-dock" : ""}`}
+          className={`kairo-element-toolbar ${toolbarAtTop ? "below-top-dock" : ""} ${rtPos.openPopoversUp ? "popovers-up" : ""}`}
+          style={{ left: rtPos.left, top: rtPos.top, transform: "none" }}
           onMouseDown={(e) => {
             // Preserve user's highlighted word/letter selection inside contentEditable!
             const tag = (e.target as HTMLElement).tagName;
@@ -1763,13 +2081,14 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
             type="button"
             className="kairo-et-btn"
             style={{ color: "var(--kairo-danger)" }}
-            onClick={() => onDelete(selectedItem.id)}
+            onClick={() => deleteWithAttachedStrokes(selectedItem.id)}
             title={t.elementBar.delete}
           >
             <Trash2 size={15} />
           </button>
         </div>
-      )}
+        );
+      })()}
     </>
   );
 };

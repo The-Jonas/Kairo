@@ -226,6 +226,7 @@ export interface ElementToolbarProps {
   api: ExcalidrawImperativeAPI | null;
   selectedIds: string[];
   toolbarAtTop: boolean;
+  viewport: { scrollX: number; scrollY: number; zoom: number };
   sceneTick: number;
   onStartCropImage?: (imageId: string) => void;
   onAddCommentAt?: (sceneX: number, sceneY: number) => void;

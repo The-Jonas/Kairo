@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileSearch, FileText, Network, RotateCw } from "lucide-react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { buildToolbarCtx } from "./element-toolbar/buildToolbarCtx";
@@ -13,14 +13,29 @@ import { getNoteSelection, type NoteEl } from "./notes/noteModel";
 import { convertElementToCard, isInvestigationCard } from "./investigation/cardModel";
 import { hasConnections, type GraphEl } from "../utils/connectionGraph";
 import { radToDegNormalized } from "../utils/rotation";
+import {
+  computeFloatingBarPosition,
+  getElementsScreenBox,
+} from "../utils/floatingBarPosition";
 import type { ElementToolbarProps, OpenPopover } from "./element-toolbar/shared";
 
 export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
-  const { selectedIds, toolbarAtTop } = props;
+  const { selectedIds, toolbarAtTop, viewport } = props;
   const [openPopover, setOpenPopover] = useState<OpenPopover>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const replaceImgInputRef = useRef<HTMLInputElement>(null);
   const [naturalDims, setNaturalDims] = useState<{ w: number; h: number } | null>(null);
+  const [barSize, setBarSize] = useState<{ w: number; h: number }>({ w: 360, h: 46 });
+
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    if (w > 0 && h > 0 && (Math.abs(w - barSize.w) > 2 || Math.abs(h - barSize.h) > 2)) {
+      setBarSize({ w, h });
+    }
+  });
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -47,16 +62,28 @@ export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
 
   void props.sceneTick;
   const liveEls = props.api ? (props.api.getSceneElements() as unknown as (NoteEl & GraphEl)[]) : [];
+  const appState = props.api?.getAppState();
+  const offsetLeft = appState?.offsetLeft ?? 0;
+  const offsetTop = appState?.offsetTop ?? 0;
+
+  const getBarPos = (targets: readonly NoteEl[]) => {
+    const box = getElementsScreenBox(targets, viewport, offsetLeft, offsetTop);
+    if (!box) return null;
+    return computeFloatingBarPosition(box, barSize.w, barSize.h, toolbarAtTop);
+  };
+
   const noteSel = props.api
     ? getNoteSelection(liveEls, selectedIds)
     : null;
   if (props.api && noteSel) {
     const primaryNote = noteSel.targets[0];
     const noteHasConn = Boolean(primaryNote && hasConnections(liveEls, primaryNote.id));
+    const pos = getBarPos(noteSel.targets);
     return (
       <div
         ref={barRef}
-        className={`kairo-element-toolbar ${toolbarAtTop ? "below-top-dock" : ""}`}
+        className={`kairo-element-toolbar ${toolbarAtTop ? "below-top-dock" : ""} ${pos?.openPopoversUp ? "popovers-up" : ""}`}
+        style={pos ? { left: pos.left, top: pos.top, transform: "none" } : undefined}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <NoteControls t={props.t} api={props.api} kind={noteSel.kind} targets={noteSel.targets} onAddComment={props.onAddCommentAt ?? (() => {})} />
@@ -114,10 +141,13 @@ export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
     });
   };
 
+  const pos = getBarPos(ctx.selectedElements as unknown as NoteEl[]);
+
   return (
     <div
       ref={barRef}
-      className={`kairo-element-toolbar ${toolbarAtTop ? "below-top-dock" : ""}`}
+      className={`kairo-element-toolbar ${toolbarAtTop ? "below-top-dock" : ""} ${pos?.openPopoversUp ? "popovers-up" : ""}`}
+      style={pos ? { left: pos.left, top: pos.top, transform: "none" } : undefined}
       onMouseDown={(e) => e.stopPropagation()}
     >
       {primaryIsCard && props.onOpenCardDetails && (

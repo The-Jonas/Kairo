@@ -71,6 +71,19 @@ export interface TranslationDictionary {
     empty: string;
     elementsCount: string;
     copySuffix: string;
+    rename: string;
+    activeBadge: string;
+    templates: string;
+    importBoard: string;
+    sortRecent: string;
+    sortName: string;
+    viewGrid: string;
+    viewList: string;
+    savedLocally: string;
+    justNow: string;
+    minsAgo: string;
+    hoursAgo: string;
+    daysAgo: string;
   };
   historyDrawer: {
     title: string;
@@ -246,6 +259,17 @@ export interface TranslationDictionary {
     tagAdd: string;
     emoji: string;
     comment: string;
+    shape: string;
+    shapeSquare: string;
+    shapeRect: string;
+    defaultColors: string;
+    customColors: string;
+    addCustomColor: string;
+    fontAuto: string;
+    fontSize: string;
+    sizeSmall: string;
+    sizeMedium: string;
+    sizeLarge: string;
   };
   stickers: {
     title: string;
@@ -490,6 +514,19 @@ export const translations: Record<Language, TranslationDictionary> = {
       empty: "Nenhum board encontrado.",
       elementsCount: "elementos",
       copySuffix: "(cópia)",
+      rename: "Renomear",
+      activeBadge: "Ativo",
+      templates: "Templates",
+      importBoard: "Importar",
+      sortRecent: "Recentes",
+      sortName: "A–Z",
+      viewGrid: "Grade",
+      viewList: "Lista",
+      savedLocally: "Salvo localmente no navegador",
+      justNow: "agora",
+      minsAgo: "min atrás",
+      hoursAgo: "h atrás",
+      daysAgo: "d atrás",
     },
     historyDrawer: {
       title: "Histórico do Board",
@@ -676,7 +713,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       title: "Cor da nota adesiva",
       placeholder: "Nova ideia...",
       pad: "Bloco",
-      padTitle: "Bloco de notas\nadesivas",
+      padTitle: "Bloco de Notas\nAdesivas",
       padHint: "Arraste o bloco para tirar uma nota",
       color: "Cor da nota",
       size: "Tamanho da nota adesiva",
@@ -700,10 +737,21 @@ export const translations: Record<Language, TranslationDictionary> = {
       numbers: "Lista numerada",
       author: "Mostrar autoria",
       tag: "Adicionar tag",
-      tagPlaceholder: "Nome da tag",
+      tagPlaceholder: "Inserir tag...",
       tagAdd: "Adicionar",
       emoji: "Adicionar reação",
       comment: "Comentar",
+      shape: "Formato da nota",
+      shapeSquare: "Quadrado",
+      shapeRect: "Retangular",
+      defaultColors: "Cores padrão",
+      customColors: "Cores personalizadas",
+      addCustomColor: "Adicionar cor personalizada",
+      fontAuto: "Auto",
+      fontSize: "Tamanho da fonte",
+      sizeSmall: "P",
+      sizeMedium: "M",
+      sizeLarge: "G",
     },
     stickers: {
       title: "Escolher sticker",
@@ -946,6 +994,19 @@ export const translations: Record<Language, TranslationDictionary> = {
       empty: "No boards found.",
       elementsCount: "elements",
       copySuffix: "(copy)",
+      rename: "Rename",
+      activeBadge: "Active",
+      templates: "Templates",
+      importBoard: "Import",
+      sortRecent: "Recent",
+      sortName: "A–Z",
+      viewGrid: "Grid",
+      viewList: "List",
+      savedLocally: "Saved locally in your browser",
+      justNow: "just now",
+      minsAgo: "m ago",
+      hoursAgo: "h ago",
+      daysAgo: "d ago",
     },
     historyDrawer: {
       title: "Board History",
@@ -1132,7 +1193,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       title: "Sticky note color",
       placeholder: "New idea...",
       pad: "Pad",
-      padTitle: "Sticky\nnote pad",
+      padTitle: "Sticky Notes\nPad",
       padHint: "Drag the pad to pull out a note",
       color: "Note color",
       size: "Sticky note size",
@@ -1156,10 +1217,21 @@ export const translations: Record<Language, TranslationDictionary> = {
       numbers: "Numbered list",
       author: "Show author",
       tag: "Add tag",
-      tagPlaceholder: "Tag name",
+      tagPlaceholder: "Insert tag...",
       tagAdd: "Add",
       emoji: "Add reaction",
       comment: "Comment",
+      shape: "Note shape",
+      shapeSquare: "Square",
+      shapeRect: "Rectangle",
+      defaultColors: "Default colors",
+      customColors: "Custom colors",
+      addCustomColor: "Add custom color",
+      fontAuto: "Auto",
+      fontSize: "Font size",
+      sizeSmall: "S",
+      sizeMedium: "M",
+      sizeLarge: "L",
     },
     stickers: {
       title: "Pick a sticker",

@@ -72,6 +72,7 @@ import { createPadElements } from "./components/notes/padArt";
 import { fitStickyNotes } from "./components/notes/noteFit";
 import { NoteBadges } from "./components/notes/NoteBadges";
 import { usePadDrag } from "./components/notes/usePadDrag";
+import { useEdgeAutoPan } from "./hooks/useEdgeAutoPan";
 import { BoardsDrawer } from "./components/BoardsDrawer";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { QuickConnectors } from "./components/QuickConnectors";
@@ -648,6 +649,7 @@ export const App: React.FC = () => {
   };
 
   usePadDrag(excalidrawAPI, t.sticky.placeholder);
+  useEdgeAutoPan(excalidrawAPI, activeTool !== "hand");
 
   const handleSelectShape = useCallback(
     (shape: ShapeSubtool) => {
@@ -1068,7 +1070,7 @@ export const App: React.FC = () => {
     });
   };
 
-  const [minimapOpen, setMinimapOpen] = useState(true);
+  const [minimapOpen, setMinimapOpen] = useState(false);
 
   // Zoom keeping the viewport center fixed.
   const handleZoomBy = (factor: number) => {
@@ -1536,6 +1538,20 @@ export const App: React.FC = () => {
       saveAllBoards(next);
       return next;
     });
+  };
+
+  const handleRenameBoardById = (id: string, nextName: string) => {
+    const clean = nextName.trim() || t.untitledBoard;
+    setBoards((prev) => {
+      const next = prev.map((b) =>
+        b.id === id ? { ...b, name: clean, updatedAt: new Date().toISOString() } : b
+      );
+      saveAllBoards(next);
+      return next;
+    });
+    if (id === activeBoardId) {
+      setBoardName(clean);
+    }
   };
 
   const handleDeleteBoard = (id: string) => {
@@ -2154,28 +2170,6 @@ export const App: React.FC = () => {
 
       <div
         className={`kairo-canvas-host ${activeTool === "draw" && drawPreset === "eraser" ? "kairo-eraser-active" : ""}`}
-        onPointerDown={(e) => {
-          if (!excalidrawAPI || activeTool !== "select" || e.button !== 0) return;
-          const sx = e.clientX / viewport.zoom - viewport.scrollX;
-          const sy = e.clientY / viewport.zoom - viewport.scrollY;
-          const els = excalidrawAPI.getSceneElements() as unknown as GraphEl[];
-          const hitExcalidraw = els.some((el) => {
-            if (el.isDeleted || el.containerId) return false;
-            const b = getElementBox(el);
-            return sx >= b.minX && sx <= b.maxX && sy >= b.minY && sy <= b.maxY;
-          });
-          if (hitExcalidraw) return;
-          for (let i = richTexts.length - 1; i >= 0; i--) {
-            const rt = richTexts[i];
-            if (rt.layer === "front") continue;
-            const b = getRichTextBounds(rt);
-            if (sx >= b.x1 && sx <= b.x2 && sy >= b.y1 && sy <= b.y2) {
-              setSelectedRichTextId(rt.id);
-              excalidrawAPI.updateScene({ appState: { selectedElementIds: {} } });
-              break;
-            }
-          }
-        }}
         onDoubleClickCapture={(e) => {
           if (!excalidrawAPI || activeTool !== "select") return;
           const sx = e.clientX / viewport.zoom - viewport.scrollX;
@@ -2189,8 +2183,8 @@ export const App: React.FC = () => {
             height: number;
             isDeleted?: boolean;
             locked?: boolean;
+            customData?: { kairoNote?: string };
           }[];
-          let hitImage = false;
           for (let i = els.length - 1; i >= 0; i--) {
             const el = els[i];
             if (el.isDeleted || el.locked || el.type !== "image") continue;
@@ -2200,31 +2194,15 @@ export const App: React.FC = () => {
               sy >= el.y &&
               sy <= el.y + el.height
             ) {
+              // Never open image cropping (neither Kairo's nor Excalidraw's native cropper) on a sticky note pad
+              if (el.customData?.kairoNote) {
+                e.stopPropagation();
+                e.preventDefault();
+                break;
+              }
               e.stopPropagation();
               setCroppingImageId(el.id);
-              hitImage = true;
               break;
-            }
-          }
-          if (!hitImage) {
-            const hitExcalidraw = (els as unknown as GraphEl[]).some((el) => {
-              if (el.isDeleted || el.containerId) return false;
-              const b = getElementBox(el);
-              return sx >= b.minX && sx <= b.maxX && sy >= b.minY && sy <= b.maxY;
-            });
-            if (!hitExcalidraw) {
-              for (let i = richTexts.length - 1; i >= 0; i--) {
-                const rt = richTexts[i];
-                if (rt.layer === "front") continue;
-                const b = getRichTextBounds(rt);
-                if (sx >= b.x1 && sx <= b.x2 && sy >= b.y1 && sy <= b.y2) {
-                  e.stopPropagation();
-                  setSelectedRichTextId(rt.id);
-                  setAutoEditRichTextId(rt.id);
-                  excalidrawAPI.updateScene({ appState: { selectedElementIds: {} } });
-                  break;
-                }
-              }
             }
           }
         }}
@@ -2289,6 +2267,7 @@ export const App: React.FC = () => {
         api={excalidrawAPI}
         selectedIds={selectedIds}
         toolbarAtTop={prefs.toolbarPosition === "top"}
+        viewport={viewport}
         sceneTick={sceneTick}
         onStartCropImage={(id) => setCroppingImageId(id)}
         onOpenCardDetails={(id) => setActiveCardId(id)}
@@ -2567,9 +2546,18 @@ export const App: React.FC = () => {
           onClose={() => setShowBoardsDrawer(false)}
           onSelectBoard={handleSelectBoard}
           onCreateBoard={handleCreateBoard}
+          onRenameBoard={handleRenameBoardById}
           onDuplicateBoard={handleDuplicateBoard}
           onToggleFavorite={handleToggleFavoriteBoard}
           onDeleteBoard={handleDeleteBoard}
+          onOpenTemplates={() => {
+            setShowBoardsDrawer(false);
+            setShowTemplates(true);
+          }}
+          onImportBoard={() => {
+            setShowBoardsDrawer(false);
+            fileInputRef.current?.click();
+          }}
         />
       )}
 
