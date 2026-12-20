@@ -233,6 +233,9 @@ export interface ElementToolbarProps {
   onOpenCardDetails?: (cardId: string) => void;
   onFocusConnections?: (elementId: string) => void;
   focusActive?: boolean;
+  extraSelectedCount?: number;
+  onGroupRichTexts?: (groupId: string) => void;
+  onUngroupRichTexts?: (groupIds: string[]) => void;
   onSyncRichTextLayers?: (direction: "back" | "backward" | "forward" | "front", ids: readonly string[]) => void;
 }
 

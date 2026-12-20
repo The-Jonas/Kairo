@@ -31,6 +31,7 @@ import {
   History,
   BookmarkPlus,
   Search,
+  Presentation,
 } from "lucide-react";
 import type {
   GridStyle,
@@ -68,6 +69,9 @@ interface TopBarProps {
   onToggleMinimap: () => void;
   searchOpen: boolean;
   onToggleSearch: () => void;
+  slidesOpen: boolean;
+  slidesCount: number;
+  onToggleSlides: () => void;
   onOpenBoards: () => void;
   onOpenHistory: () => void;
   onNewBoard: () => void;
@@ -126,6 +130,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleMinimap,
   searchOpen,
   onToggleSearch,
+  slidesOpen,
+  slidesCount,
+  onToggleSlides,
   onOpenBoards,
   onOpenHistory,
   onNewBoard,
@@ -680,6 +687,15 @@ export const TopBar: React.FC<TopBarProps> = ({
         <span className="kairo-saved-indicator" title={t.savedLocally} aria-label={t.savedLocally}>
           <span className="kairo-saved-dot" />
         </span>
+        <button
+          type="button"
+          className={`kairo-icon-btn kairo-slides-toggle-btn ${slidesOpen ? "active" : ""}`}
+          onClick={onToggleSlides}
+          title={t.slides.buttonTitle}
+        >
+          <Presentation size={15} />
+          {slidesCount > 0 && <span className="kairo-slides-dot-badge">{slidesCount}</span>}
+        </button>
         <button
           type="button"
           className={`kairo-icon-btn ${searchOpen ? "active" : ""}`}

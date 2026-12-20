@@ -73,6 +73,9 @@ import { fitStickyNotes } from "./components/notes/noteFit";
 import { NoteBadges } from "./components/notes/NoteBadges";
 import { usePadDrag } from "./components/notes/usePadDrag";
 import { useEdgeAutoPan } from "./hooks/useEdgeAutoPan";
+import { SlidesPanel } from "./components/slides/SlidesPanel";
+import { PresentationOverlay } from "./components/slides/PresentationOverlay";
+import { getOrderedSlides, type SlideFrameEl } from "./components/slides/slideModel";
 import { BoardsDrawer } from "./components/BoardsDrawer";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { QuickConnectors } from "./components/QuickConnectors";
@@ -125,6 +128,9 @@ export const App: React.FC = () => {
   );
   const [showBoardsDrawer, setShowBoardsDrawer] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
+  const [showSlidesPanel, setShowSlidesPanel] = useState(false);
+  const [activeSlideId, setActiveSlideId] = useState<string | null>(null);
+  const [presentationIndex, setPresentationIndex] = useState<number | null>(null);
   const [croppingImageId, setCroppingImageId] = useState<string | null>(null);
   const croppingImageIdRef = useRef<string | null>(null);
   croppingImageIdRef.current = croppingImageId;
@@ -169,6 +175,10 @@ export const App: React.FC = () => {
   const richTextsRef = useRef<KairoRichText[]>(richTexts);
   richTextsRef.current = richTexts;
   const [selectedRichTextId, setSelectedRichTextId] = useState<string | null>(null);
+  const [multiSelectedRichTextIds, setMultiSelectedRichTextIds] = useState<string[]>([]);
+  const multiSelectedRichTextIdsRef = useRef<string[]>([]);
+  multiSelectedRichTextIdsRef.current = multiSelectedRichTextIds;
+  const multiSelAnchorRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const [autoEditRichTextId, setAutoEditRichTextId] = useState<string | null>(null);
 
   const [excalidrawAPI, setExcalidrawAPI] =
@@ -429,15 +439,18 @@ export const App: React.FC = () => {
     ) => {
       if (!excalidrawAPI) return;
       if (preset === "eraser") {
+        lastExcalidrawToolRef.current = "eraser";
         excalidrawAPI.setActiveTool({ type: "eraser" });
         return;
       }
       if (preset === "precisionEraser" || preset === "strokeEraser" || preset === "lasso") {
+        lastExcalidrawToolRef.current = "selection";
         excalidrawAPI.setActiveTool({ type: "selection" });
         return;
       }
 
       const slot = slots[preset][slotIndices[preset]];
+      lastExcalidrawToolRef.current = "freedraw";
       excalidrawAPI.setActiveTool({ type: "freedraw" });
       excalidrawAPI.updateScene({
         appState: {
@@ -1716,41 +1729,147 @@ export const App: React.FC = () => {
     setComments((prev) => prev.filter((c) => c.id !== id));
   };
 
+  // Marquee selection on empty canvas also selects KairoRichText words (and Delete removes them together)
+  useEffect(() => {
+    if (!excalidrawAPI || activeTool !== "select") return;
+    let marqueeStart: { sx: number; sy: number; cx: number; cy: number } | null = null;
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || (e.target as HTMLElement)?.tagName !== "CANVAS") return;
+      const st = excalidrawAPI.getAppState();
+      if (st.activeTool.type !== "selection" || st.editingTextElement) return;
+      const z = st.zoom.value;
+      const sx = (e.clientX - st.offsetLeft) / z - st.scrollX;
+      const sy = (e.clientY - st.offsetTop) / z - st.scrollY;
+      const els = excalidrawAPI.getSceneElements() as unknown as GraphEl[];
+      const hitAnyEx = els.some((el) => {
+        if (el.isDeleted || el.containerId) return false;
+        const b = getElementBox(el);
+        return sx >= b.minX && sx <= b.maxX && sy >= b.minY && sy <= b.maxY;
+      });
+      if (hitAnyEx) {
+        marqueeStart = null;
+        return;
+      }
+      marqueeStart = { sx, sy, cx: e.clientX, cy: e.clientY };
+    };
+
+    const onUp = (e: PointerEvent) => {
+      if (!marqueeStart) return;
+      const start = marqueeStart;
+      marqueeStart = null;
+      if (Math.hypot(e.clientX - start.cx, e.clientY - start.cy) < 8) {
+        if (multiSelectedRichTextIdsRef.current.length > 0) {
+          setMultiSelectedRichTextIds([]);
+          multiSelAnchorRef.current = null;
+        }
+        return;
+      }
+      const st = excalidrawAPI.getAppState();
+      const z = st.zoom.value;
+      const ex = (e.clientX - st.offsetLeft) / z - st.scrollX;
+      const ey = (e.clientY - st.offsetTop) / z - st.scrollY;
+      const minX = Math.min(start.sx, ex);
+      const maxX = Math.max(start.sx, ex);
+      const minY = Math.min(start.sy, ey);
+      const maxY = Math.max(start.sy, ey);
+
+      const hitRts = richTextsRef.current
+        .filter((rt) => {
+          const b = getRichTextBounds(rt);
+          return !(b.x2 < minX || b.x1 > maxX || b.y2 < minY || b.y1 > maxY);
+        })
+        .map((rt) => rt.id);
+
+      window.requestAnimationFrame(() => {
+        const selIds = Object.keys(excalidrawAPI.getAppState().selectedElementIds || {}).filter(
+          (id) => excalidrawAPI.getAppState().selectedElementIds[id]
+        );
+        if (hitRts.length === 1 && selIds.length === 0) {
+          setMultiSelectedRichTextIds([]);
+          multiSelAnchorRef.current = null;
+          setSelectedRichTextId(hitRts[0]);
+        } else {
+          setSelectedRichTextId(null);
+          setMultiSelectedRichTextIds(hitRts);
+          multiSelAnchorRef.current = null;
+        }
+      });
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (multiSelectedRichTextIdsRef.current.length === 0) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        const delSet = new Set(multiSelectedRichTextIdsRef.current);
+        setRichTexts((prev) => prev.filter((rt) => !delSet.has(rt.id)));
+        setMultiSelectedRichTextIds([]);
+        multiSelAnchorRef.current = null;
+      } else if (e.key === "Escape") {
+        setMultiSelectedRichTextIds([]);
+        multiSelAnchorRef.current = null;
+      }
+    };
+
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [excalidrawAPI, activeTool, getRichTextBounds]);
+
   const handleExcalidrawChange = useCallback(
     (elements: readonly unknown[], appState: AppState, _files: BinaryFiles) => {
-      // Keep Kairo's toolbar active highlight synced whenever Excalidraw switches tools
+      // Keep Kairo's toolbar active highlight strictly synced with Excalidraw's real active tool
       const exToolType = appState.activeTool?.type;
-      if (exToolType && exToolType !== lastExcalidrawToolRef.current) {
-        lastExcalidrawToolRef.current = exToolType;
-        if (exToolType === "selection") {
-          const curTool = activeToolRef.current;
-          const curDraw = drawPresetRef.current;
-          const keepCustomSelectionOverlay =
-            curTool === "text" ||
-            curTool === "comment" ||
-            (curTool === "draw" &&
-              (curDraw === "precisionEraser" || curDraw === "strokeEraser" || curDraw === "lasso"));
-          if (!keepCustomSelectionOverlay && curTool !== "select") {
-            setActiveTool("select");
-          }
-        } else if (exToolType === "hand") {
-          setActiveTool("hand");
-        } else if (
-          exToolType === "rectangle" ||
-          exToolType === "ellipse" ||
-          exToolType === "diamond" ||
-          exToolType === "arrow" ||
-          exToolType === "line"
-        ) {
-          setActiveShape(exToolType);
-          setActiveTool("shapes");
-        } else if (exToolType === "freedraw") {
-          setActiveTool("draw");
+      if (exToolType) {
+        const curTool = activeToolRef.current;
+        const curDraw = drawPresetRef.current;
+        if (exToolType === "freedraw") {
+          lastExcalidrawToolRef.current = "freedraw";
+          if (curTool !== "draw") setActiveTool("draw");
         } else if (exToolType === "eraser") {
-          setDrawPreset("eraser");
-          setActiveTool("draw");
-        } else if (exToolType === "frame") {
-          setActiveTool("frame");
+          lastExcalidrawToolRef.current = "eraser";
+          if (curDraw !== "eraser") setDrawPreset("eraser");
+          if (curTool !== "draw") setActiveTool("draw");
+        } else if (exToolType === "hand") {
+          lastExcalidrawToolRef.current = "hand";
+          if (curTool !== "hand") setActiveTool("hand");
+        } else if (exToolType !== lastExcalidrawToolRef.current) {
+          lastExcalidrawToolRef.current = exToolType;
+          if (exToolType === "selection") {
+            const keepCustomSelectionOverlay =
+              curTool === "text" ||
+              curTool === "comment" ||
+              (curTool === "draw" &&
+                (curDraw === "precisionEraser" || curDraw === "strokeEraser" || curDraw === "lasso"));
+            if (!keepCustomSelectionOverlay && curTool !== "select") {
+              setActiveTool("select");
+            }
+          } else if (
+            exToolType === "rectangle" ||
+            exToolType === "ellipse" ||
+            exToolType === "diamond" ||
+            exToolType === "arrow" ||
+            exToolType === "line"
+          ) {
+            setActiveShape(exToolType);
+            setActiveTool("shapes");
+          } else if (exToolType === "frame") {
+            setActiveTool("frame");
+          }
         }
       }
 
@@ -1802,6 +1921,65 @@ export const App: React.FC = () => {
         const targetId = editingText.containerId || editingText.id;
         if (!nextSelected.includes(targetId)) {
           nextSelected.push(targetId);
+        }
+      }
+
+      // Auto-include any KairoRichText sharing a groupId with the selected Excalidraw elements
+      const typedAllForMulti = elements as unknown as {
+        id: string;
+        x: number;
+        y: number;
+        groupIds?: readonly string[];
+        isDeleted?: boolean;
+      }[];
+      if (nextSelected.length > 0) {
+        const nextSelSet = new Set(nextSelected);
+        const activeGroupIds = new Set<string>();
+        for (const el of typedAllForMulti) {
+          if (!el.isDeleted && nextSelSet.has(el.id) && el.groupIds?.length) {
+            for (const g of el.groupIds) activeGroupIds.add(g);
+          }
+        }
+        if (activeGroupIds.size > 0) {
+          const groupedRtIds = richTextsRef.current
+            .filter((rt) => rt.groupId && activeGroupIds.has(rt.groupId))
+            .map((rt) => rt.id);
+          if (groupedRtIds.length > 0) {
+            const curSet = new Set(multiSelectedRichTextIdsRef.current);
+            const missing = groupedRtIds.some((id) => !curSet.has(id));
+            if (missing) {
+              const merged = Array.from(new Set([...multiSelectedRichTextIdsRef.current, ...groupedRtIds]));
+              multiSelectedRichTextIdsRef.current = merged;
+              setMultiSelectedRichTextIds(merged);
+            }
+          }
+        }
+      }
+
+      // Move multi-selected KairoRichText words in lockstep when dragging an Excalidraw multi-selection
+      if (multiSelectedRichTextIdsRef.current.length > 0) {
+        if (nextSelected.length > 0) {
+          const anchorId =
+            multiSelAnchorRef.current && nextSelected.includes(multiSelAnchorRef.current.id)
+              ? multiSelAnchorRef.current.id
+              : nextSelected[0];
+          const anchorEl = typedAllForMulti.find((el) => el.id === anchorId && !el.isDeleted);
+          if (anchorEl) {
+            if (multiSelAnchorRef.current && multiSelAnchorRef.current.id === anchorEl.id) {
+              const dx = anchorEl.x - multiSelAnchorRef.current.x;
+              const dy = anchorEl.y - multiSelAnchorRef.current.y;
+              if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+                const moveSet = new Set(multiSelectedRichTextIdsRef.current);
+                setRichTexts((prev) =>
+                  prev.map((rt) => (moveSet.has(rt.id) ? { ...rt, x: rt.x + dx, y: rt.y + dy } : rt))
+                );
+              }
+            }
+            multiSelAnchorRef.current = { id: anchorEl.id, x: anchorEl.x, y: anchorEl.y };
+          }
+        } else if (multiSelAnchorRef.current) {
+          multiSelAnchorRef.current = null;
+          setMultiSelectedRichTextIds([]);
         }
       }
       setSelectedIds((prev) => {
@@ -2221,13 +2399,47 @@ export const App: React.FC = () => {
         api={excalidrawAPI}
         items={richTexts}
         selectedId={selectedRichTextId}
+        multiSelectedIds={multiSelectedRichTextIds}
         autoEditId={autoEditRichTextId}
         onAutoEditConsumed={() => setAutoEditRichTextId(null)}
-        interactive={activeTool === "select"}
+        interactive={activeTool === "select" && presentationIndex === null}
         darkBg={isDarkColor(prefs.backgroundColor)}
         viewport={viewport}
         toolbarAtTop={prefs.toolbarPosition === "top"}
         onSelect={(id) => {
+          if (id && excalidrawAPI) {
+            const clickedRt = richTextsRef.current.find((rt) => rt.id === id);
+            if (clickedRt?.groupId) {
+              const gid = clickedRt.groupId;
+              const exEls = excalidrawAPI.getSceneElements() as unknown as {
+                id: string;
+                groupIds?: readonly string[];
+                isDeleted?: boolean;
+              }[];
+              const groupExIds: Record<string, true> = {};
+              for (const el of exEls) {
+                if (!el.isDeleted && el.groupIds?.includes(gid)) {
+                  groupExIds[el.id] = true;
+                }
+              }
+              if (Object.keys(groupExIds).length > 0) {
+                const groupRtIds = richTextsRef.current
+                  .filter((rt) => rt.groupId === gid)
+                  .map((rt) => rt.id);
+                setSelectedRichTextId(null);
+                setMultiSelectedRichTextIds(groupRtIds);
+                excalidrawAPI.updateScene({
+                  appState: {
+                    selectedElementIds: groupExIds,
+                    selectedGroupIds: { [gid]: true },
+                  } as never,
+                });
+                return;
+              }
+            }
+          }
+          setMultiSelectedRichTextIds([]);
+          multiSelAnchorRef.current = null;
           setSelectedRichTextId(id);
           if (id && excalidrawAPI) {
             excalidrawAPI.updateScene({ appState: { selectedElementIds: {} } });
@@ -2262,6 +2474,7 @@ export const App: React.FC = () => {
         />
       )}
 
+      {presentationIndex === null && (
       <ElementToolbar
         t={t}
         api={excalidrawAPI}
@@ -2274,6 +2487,25 @@ export const App: React.FC = () => {
         onFocusConnections={handleToggleFocusConnections}
         onSyncRichTextLayers={syncRichTextLayersForElements}
         focusActive={focusSeedIds.length > 0}
+        extraSelectedCount={multiSelectedRichTextIds.length}
+        onGroupRichTexts={(newGroupId) => {
+          const idSet = new Set(multiSelectedRichTextIdsRef.current);
+          if (idSet.size === 0) return;
+          setRichTexts((prev) =>
+            prev.map((rt) => (idSet.has(rt.id) ? { ...rt, groupId: newGroupId } : rt))
+          );
+        }}
+        onUngroupRichTexts={(oldGroupIds) => {
+          const oldSet = new Set(oldGroupIds);
+          const idSet = new Set(multiSelectedRichTextIdsRef.current);
+          setRichTexts((prev) =>
+            prev.map((rt) =>
+              (rt.groupId && oldSet.has(rt.groupId)) || idSet.has(rt.id)
+                ? { ...rt, groupId: null }
+                : rt
+            )
+          );
+        }}
         onAddCommentAt={(sx, sy) => {
           const text = window.prompt(t.comments.placeholder);
           if (text && text.trim()) {
@@ -2281,6 +2513,7 @@ export const App: React.FC = () => {
           }
         }}
       />
+      )}
 
       {croppingImageId && (
         <ImageCropOverlay
@@ -2305,6 +2538,7 @@ export const App: React.FC = () => {
         }}
       />
 
+      {presentationIndex === null && (
       <TopBar
         t={t}
         boardName={boardName}
@@ -2339,6 +2573,13 @@ export const App: React.FC = () => {
         onToggleMinimap={() => setMinimapOpen((v) => !v)}
         searchOpen={showSearch}
         onToggleSearch={() => setShowSearch((v) => !v)}
+        slidesOpen={showSlidesPanel}
+        slidesCount={
+          excalidrawAPI
+            ? getOrderedSlides(excalidrawAPI.getSceneElements() as unknown as SlideFrameEl[]).length
+            : 0
+        }
+        onToggleSlides={() => setShowSlidesPanel((v) => !v)}
         onOpenBoards={() => {
           snapshotCurrentBoard();
           setShowBoardsDrawer(true);
@@ -2358,11 +2599,39 @@ export const App: React.FC = () => {
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
+      )}
 
-      {minimapOpen && (
+      {presentationIndex === null && showSlidesPanel && (
+        <SlidesPanel
+          t={t}
+          api={excalidrawAPI}
+          richTexts={richTexts}
+          backgroundColor={prefs.backgroundColor}
+          sceneTick={sceneTick}
+          activeSlideId={activeSlideId}
+          onSelectSlideId={setActiveSlideId}
+          onStartPresentation={(idx) => {
+            setSelectedRichTextId(null);
+            setPresentationIndex(idx);
+          }}
+          onClose={() => setShowSlidesPanel(false)}
+        />
+      )}
+
+      {presentationIndex !== null && (
+        <PresentationOverlay
+          t={t}
+          api={excalidrawAPI}
+          initialIndex={presentationIndex}
+          onExit={() => setPresentationIndex(null)}
+        />
+      )}
+
+      {presentationIndex === null && minimapOpen && (
         <Minimap api={excalidrawAPI} viewport={viewport} onNavigate={handleMinimapNavigate} />
       )}
 
+      {presentationIndex === null && (
       <FloatingToolbar
         t={t}
         position={prefs.toolbarPosition}
@@ -2389,6 +2658,7 @@ export const App: React.FC = () => {
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
+      )}
 
       {heldSticker && (
         <StickerHold

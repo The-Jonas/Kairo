@@ -619,9 +619,12 @@ export function buildToolbarCtx(props: ElementToolbarProps, ui: ToolbarUi) {
 
   const isLocked = selectedElements.some((el) => el.locked);
   // Groupable unless everything selected already shares the same outermost group.
+  const hasExtraRichTexts = (props.extraSelectedCount ?? 0) > 0;
   const canGroup =
-    selectedElements.length >= 2 &&
-    new Set(selectedElements.map((el) => el.groupIds?.[el.groupIds.length - 1] ?? el.id)).size > 1;
+    (selectedElements.length >= 2 &&
+      new Set(selectedElements.map((el) => el.groupIds?.[el.groupIds.length - 1] ?? el.id)).size >
+        1) ||
+    (selectedElements.length >= 1 && hasExtraRichTexts);
   const isGrouped = selectedElements.some(
     (el) => Array.isArray(el.groupIds) && el.groupIds.length > 0
   );
@@ -693,14 +696,19 @@ export function buildToolbarCtx(props: ElementToolbarProps, ui: ToolbarUi) {
       ...el,
       groupIds: [...(el.groupIds || []), newGroupId],
     }));
+    props.onGroupRichTexts?.(newGroupId);
   };
 
   const handleUngroup = () => {
+    const oldGroupIds = Array.from(
+      new Set(selectedElements.flatMap((el) => el.groupIds || []))
+    );
     const allTargets = new Set([...selectedSet, ...textIdSet]);
     updateTargetElements(allTargets, (el) => ({
       ...el,
       groupIds: [],
     }));
+    props.onUngroupRichTexts?.(oldGroupIds);
   };
 
   const handleLayerOrder = (direction: "back" | "backward" | "forward" | "front") => {

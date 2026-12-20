@@ -141,6 +141,12 @@ export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
     });
   };
 
+  const distinctTypes = new Set(ctx.selectedElements.map((e) => e.type));
+  const totalSelectedCount = ctx.selectedElements.length + (props.extraSelectedCount ?? 0);
+  const isMixedMulti =
+    (ctx.selectedElements.length > 1 && distinctTypes.size > 1) ||
+    (props.extraSelectedCount ?? 0) > 0;
+
   const pos = getBarPos(ctx.selectedElements as unknown as NoteEl[]);
 
   return (
@@ -150,76 +156,86 @@ export const ElementToolbar: React.FC<ElementToolbarProps> = (props) => {
       style={pos ? { left: pos.left, top: pos.top, transform: "none" } : undefined}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      {primaryIsCard && props.onOpenCardDetails && (
+      {isMixedMulti ? (
         <>
-          <button
-            type="button"
-            className="kairo-et-btn kairo-et-card-btn"
-            onClick={() => props.onOpenCardDetails?.(primary.id)}
-            title={props.t.investigation.openDetails}
-          >
-            <FileText size={15} />
-            <span>{props.t.investigation.detailsBtn}</span>
-          </button>
+          <span className="kairo-et-multi-badge">{totalSelectedCount}</span>
           <div className="kairo-et-sep" />
+          <MoreMenu ctx={ctx} />
+        </>
+      ) : (
+        <>
+          {primaryIsCard && props.onOpenCardDetails && (
+            <>
+              <button
+                type="button"
+                className="kairo-et-btn kairo-et-card-btn"
+                onClick={() => props.onOpenCardDetails?.(primary.id)}
+                title={props.t.investigation.openDetails}
+              >
+                <FileText size={15} />
+                <span>{props.t.investigation.detailsBtn}</span>
+              </button>
+              <div className="kairo-et-sep" />
+            </>
+          )}
+
+          {canConvertToCard && props.api && props.onOpenCardDetails && (
+            <>
+              <button
+                type="button"
+                className="kairo-et-btn"
+                onClick={() => {
+                  convertElementToCard(props.api!, primary.id);
+                  props.onOpenCardDetails?.(primary.id);
+                }}
+                title={props.t.investigation.convertToCard}
+              >
+                <FileSearch size={15} />
+              </button>
+              <div className="kairo-et-sep" />
+            </>
+          )}
+
+          {primaryHasConn && props.onFocusConnections && (
+            <>
+              <button
+                type="button"
+                className={`kairo-et-btn ${props.focusActive ? "active" : ""}`}
+                onClick={() => props.onFocusConnections?.(primary.id)}
+                title={props.t.investigation.focusConnections}
+              >
+                <Network size={15} />
+              </button>
+              <div className="kairo-et-sep" />
+            </>
+          )}
+
+          <ImageControls ctx={ctx} />
+          <ArrowControls ctx={ctx} />
+          <ConvertShapeControls ctx={ctx} />
+          <TextControls ctx={ctx} />
+          <ShapeStrokeControls ctx={ctx} />
+
+          {primaryAngleDeg !== 0 && (
+            <>
+              <div className="kairo-et-sep" />
+              <button
+                type="button"
+                className="kairo-et-btn kairo-et-angle-reset"
+                onClick={handleResetAngle}
+                title="0°"
+              >
+                <RotateCw size={13} />
+                <span>{primaryAngleDeg}°</span>
+              </button>
+            </>
+          )}
+
+          <div className="kairo-et-sep" />
+
+          <MoreMenu ctx={ctx} />
         </>
       )}
-
-      {canConvertToCard && props.api && props.onOpenCardDetails && (
-        <>
-          <button
-            type="button"
-            className="kairo-et-btn"
-            onClick={() => {
-              convertElementToCard(props.api!, primary.id);
-              props.onOpenCardDetails?.(primary.id);
-            }}
-            title={props.t.investigation.convertToCard}
-          >
-            <FileSearch size={15} />
-          </button>
-          <div className="kairo-et-sep" />
-        </>
-      )}
-
-      {primaryHasConn && props.onFocusConnections && (
-        <>
-          <button
-            type="button"
-            className={`kairo-et-btn ${props.focusActive ? "active" : ""}`}
-            onClick={() => props.onFocusConnections?.(primary.id)}
-            title={props.t.investigation.focusConnections}
-          >
-            <Network size={15} />
-          </button>
-          <div className="kairo-et-sep" />
-        </>
-      )}
-
-      <ImageControls ctx={ctx} />
-      <ArrowControls ctx={ctx} />
-      <ConvertShapeControls ctx={ctx} />
-      <TextControls ctx={ctx} />
-      <ShapeStrokeControls ctx={ctx} />
-
-      {primaryAngleDeg !== 0 && (
-        <>
-          <div className="kairo-et-sep" />
-          <button
-            type="button"
-            className="kairo-et-btn kairo-et-angle-reset"
-            onClick={handleResetAngle}
-            title="0°"
-          >
-            <RotateCw size={13} />
-            <span>{primaryAngleDeg}°</span>
-          </button>
-        </>
-      )}
-
-      <div className="kairo-et-sep" />
-
-      <MoreMenu ctx={ctx} />
     </div>
   );
 };

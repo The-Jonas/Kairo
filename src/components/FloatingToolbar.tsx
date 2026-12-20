@@ -179,6 +179,9 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onRedo,
 }) => {
   const dockRef = useRef<HTMLDivElement>(null);
+  const drawPillRef = useRef<HTMLDivElement>(null);
+  const drawBtnRef = useRef<HTMLButtonElement>(null);
+  const lastWheelRef = useRef<number>(0);
   const [editingSlot, setEditingSlot] = useState<0 | 1 | 2 | null>(null);
 
   useEffect(() => {
@@ -195,6 +198,42 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   useEffect(() => {
     setEditingSlot(null);
   }, [drawPreset, activeTool]);
+
+  // Spin the mouse wheel over the Draw (P) button or Draw pill (or Alt+Wheel while in Draw mode)
+  // to cycle smoothly through Pen, Highlighter, Smart Drawing, Erasers, and Lasso.
+  useEffect(() => {
+    const order: DrawPreset[] = [
+      "pen",
+      "highlighter",
+      "smart",
+      "eraser",
+      "precisionEraser",
+      "strokeEraser",
+      "lasso",
+    ];
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) < 4) return;
+      const target = e.target as Node | null;
+      const overDrawPill = Boolean(target && drawPillRef.current?.contains(target));
+      const overDrawBtn = Boolean(target && drawBtnRef.current?.contains(target));
+      const altCycleInDraw = activeTool === "draw" && e.altKey;
+      if (!overDrawPill && !overDrawBtn && !altCycleInDraw) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const now = performance.now();
+      if (now - lastWheelRef.current < 90) return;
+      lastWheelRef.current = now;
+
+      const curIdx = order.indexOf(drawPreset);
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const nextIdx = (curIdx + dir + order.length) % order.length;
+      onSelectDrawPreset(order[nextIdx]);
+    };
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener("wheel", onWheel, true);
+  }, [activeTool, drawPreset, onSelectDrawPreset]);
 
   const activeDrawIcon = (() => {
     switch (drawPreset) {
@@ -361,6 +400,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           return (
             <button
               key={tool.id}
+              ref={tool.id === "draw" ? drawBtnRef : undefined}
               type="button"
               className={`kairo-tool-btn ${isActive ? "active" : ""}`}
               onClick={() => onSelectTool(tool.id)}
@@ -443,7 +483,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         )}
 
         {(openSubmenu === "draw" || activeTool === "draw") && (
-          <div className="kairo-draw-pill">
+          <div ref={drawPillRef} className="kairo-draw-pill">
             {drawItems.map((item) => (
               <button
                 key={item.id}

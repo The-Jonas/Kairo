@@ -3565,3 +3565,363 @@ body,
   text-align: center;
   padding-top: 2px;
 }
+
+/* ==================== Miro-style Slides Panel & Presentation Mode ==================== */
+.kairo-slides-toggle-btn {
+  position: relative;
+}
+.kairo-slides-dot-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--kairo-primary);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.kairo-slides-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 62px;
+  width: 276px;
+  max-height: min(68vh, 620px);
+  z-index: 44;
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  border: 1px solid var(--kairo-border);
+  border-radius: 16px;
+  box-shadow: var(--kairo-shadow);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 10px;
+  animation: kairoFadeUp 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes kairoFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kairo-slides-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kairo-slides-title-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.kairo-slides-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kairo-primary) 16%, transparent);
+  color: var(--kairo-primary);
+}
+
+.kairo-slides-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.kairo-slides-present-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 9px;
+}
+
+.kairo-slides-present-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.kairo-slides-add-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--kairo-border);
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.kairo-slides-add-btn:hover {
+  background: var(--kairo-surface-hover);
+  border-color: var(--kairo-primary);
+}
+
+.kairo-slides-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.kairo-slides-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 24px 12px;
+  color: var(--kairo-text-muted);
+}
+
+.kairo-slides-empty-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--kairo-text);
+}
+
+.kairo-slides-empty-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.kairo-slide-card {
+  border: 1px solid var(--kairo-border);
+  border-radius: 12px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  background: var(--kairo-surface);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.kairo-slide-card:hover {
+  background: var(--kairo-surface-hover);
+  border-color: color-mix(in srgb, var(--kairo-primary) 45%, var(--kairo-border));
+}
+
+.kairo-slide-card.active {
+  border-color: var(--kairo-primary);
+  background: var(--kairo-surface-active);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kairo-primary) 35%, transparent);
+}
+
+.kairo-slide-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 1px solid var(--kairo-border);
+  overflow: hidden;
+}
+
+.kairo-slide-num {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.kairo-slide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.kairo-slide-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kairo-slide-card-btns {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.kairo-slide-card-btns button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Fullscreen Presentation Mode */
+.kairo-present-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: transparent;
+  cursor: pointer;
+}
+
+.kairo-present-shield.laser-active {
+  cursor: none;
+}
+
+.kairo-laser-svg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 65;
+  pointer-events: none;
+}
+
+.kairo-present-hud {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  background: var(--kairo-surface);
+  color: var(--kairo-text);
+  border: 1px solid var(--kairo-border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35);
+  overflow: hidden;
+  opacity: 0.92;
+  transition: opacity 0.18s ease;
+}
+
+.kairo-present-hud:hover {
+  opacity: 1;
+}
+
+.kairo-present-progress {
+  width: 100%;
+  height: 3px;
+  background: color-mix(in srgb, var(--kairo-text-muted) 20%, transparent);
+}
+
+.kairo-present-progress-fill {
+  height: 100%;
+  background: var(--kairo-primary);
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kairo-present-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.kairo-present-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  min-width: 110px;
+  max-width: 260px;
+}
+
+.kairo-present-counter {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kairo-primary);
+  white-space: nowrap;
+}
+
+.kairo-present-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kairo-present-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--kairo-danger) 16%, transparent);
+  color: var(--kairo-danger);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kairo-present-exit-btn:hover {
+  background: var(--kairo-danger);
+  color: #ffffff;
+}
+
+.kairo-et-multi-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kairo-primary) 18%, transparent);
+  color: var(--kairo-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Unified dashed selection box wrapping Excalidraw elements + KairoRichText words together */
+.kairo-unified-multisel-box {
+  position: fixed;
+  z-index: 26;
+  border: 1.5px dashed #6366f1;
+  border-radius: 3px;
+  pointer-events: none;
+  box-sizing: border-box;
+}

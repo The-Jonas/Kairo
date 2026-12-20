@@ -82,6 +82,8 @@ export interface KairoRichText {
   borderColor: string;
   borderWidth: number;
   opacity: number;
+  /** Optional group ID shared with Excalidraw elements so mixed selections stay grouped together */
+  groupId?: string | null;
 }
 
 export interface KairoBoardFile {

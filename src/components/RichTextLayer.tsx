@@ -25,7 +25,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { KairoRichText } from "../types/kairo";
 import type { TranslationDictionary } from "../i18n/translations";
 import { computeSnap, type SnapBox, type SnapGuideLine } from "../utils/snapGuides";
-import { computeFloatingBarPosition } from "../utils/floatingBarPosition";
+import { computeFloatingBarPosition, getElementsScreenBox } from "../utils/floatingBarPosition";
 import {
   getAttachableCenter,
   transformExcalidrawElWithImage,
@@ -78,6 +78,7 @@ interface RichTextLayerProps {
   api: ExcalidrawImperativeAPI | null;
   items: KairoRichText[];
   selectedId: string | null;
+  multiSelectedIds?: string[];
   autoEditId?: string | null;
   onAutoEditConsumed?: () => void;
   interactive?: boolean;
@@ -219,6 +220,7 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
   api,
   items,
   selectedId,
+  multiSelectedIds = [],
   autoEditId,
   onAutoEditConsumed,
   interactive = true,
@@ -790,12 +792,90 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
   const startDragMove = (e: React.PointerEvent | PointerEvent, item: KairoRichText) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    onSelect(item.id);
 
     const startX = e.clientX;
     const startY = e.clientY;
     const startScrollX = api ? api.getAppState().scrollX : viewport.scrollX;
     const startScrollY = api ? api.getAppState().scrollY : viewport.scrollY;
+
+    // If this text is part of a multi-selection, dragging it moves the ENTIRE multi-selection!
+    if (multiSelectedIds.includes(item.id)) {
+      const selExIds = new Set(
+        api
+          ? Object.keys(api.getAppState().selectedElementIds || {}).filter(
+              (id) => api.getAppState().selectedElementIds[id]
+            )
+          : []
+      );
+      const exSnapshots = new Map<string, { x: number; y: number }>();
+      if (api && selExIds.size > 0) {
+        for (const el of api.getSceneElements() as unknown as ExEl[]) {
+          if (el.isDeleted) continue;
+          if (selExIds.has(el.id) || (el.containerId && selExIds.has(el.containerId))) {
+            exSnapshots.set(el.id, { x: el.x, y: el.y });
+          }
+        }
+      }
+      const rtSnapshots = items
+        .filter((rt) => multiSelectedIds.includes(rt.id))
+        .map((rt) => ({ id: rt.id, x: rt.x, y: rt.y }));
+
+      let moved = false;
+      const onMultiMove = (ev: PointerEvent) => {
+        const currScrollX = api ? api.getAppState().scrollX : startScrollX;
+        const currScrollY = api ? api.getAppState().scrollY : startScrollY;
+        const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+        if (!moved && dist < 4 && currScrollX === startScrollX && currScrollY === startScrollY) {
+          return;
+        }
+        moved = true;
+        const dx = (ev.clientX - startX) / viewport.zoom - (currScrollX - startScrollX);
+        const dy = (ev.clientY - startY) / viewport.zoom - (currScrollY - startScrollY);
+
+        if (api && exSnapshots.size > 0) {
+          // Moving Excalidraw elements triggers handleExcalidrawChange, which moves all multiSelectedRichTextIds in lockstep!
+          const els = api.getSceneElements() as unknown as ExEl[];
+          api.updateScene({
+            elements: els.map((el) => {
+              const snap = exSnapshots.get(el.id);
+              if (!snap) return el;
+              return {
+                ...el,
+                x: snap.x + dx,
+                y: snap.y + dy,
+                version: (el.version ?? 0) + 1,
+                versionNonce: Math.floor(Math.random() * 2_000_000_000),
+              };
+            }) as never,
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+        } else {
+          for (const snap of rtSnapshots) {
+            onUpdate(snap.id, { x: snap.x + dx, y: snap.y + dy });
+          }
+        }
+      };
+
+      const onMultiUp = () => {
+        window.removeEventListener("pointermove", onMultiMove);
+        window.removeEventListener("pointerup", onMultiUp);
+        if (!moved) {
+          onSelect(item.id);
+        } else if (api && exSnapshots.size > 0) {
+          api.updateScene({
+            elements: api.getSceneElements() as never,
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+        }
+      };
+
+      window.addEventListener("pointermove", onMultiMove);
+      window.addEventListener("pointerup", onMultiUp);
+      return;
+    }
+
+    onSelect(item.id);
+
     const origX = item.x;
     const origY = item.y;
     const origRot = item.rotation ?? 0;
@@ -1355,9 +1435,69 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
         </div>
       )}
 
+      {/* Unified dashed bounding box when multi-selection includes KairoRichText words */}
+      {multiSelectedIds.length > 0 && (() => {
+        let minL = Infinity;
+        let minT = Infinity;
+        let maxR = -Infinity;
+        let maxB = -Infinity;
+
+        for (const rtId of multiSelectedIds) {
+          const el = boxRefs.current[rtId];
+          if (el) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0) {
+              if (r.left < minL) minL = r.left;
+              if (r.top < minT) minT = r.top;
+              if (r.right > maxR) maxR = r.right;
+              if (r.bottom > maxB) maxB = r.bottom;
+            }
+          }
+        }
+
+        if (api) {
+          const st = api.getAppState();
+          const selExIds = new Set(
+            Object.keys(st.selectedElementIds || {}).filter((id) => st.selectedElementIds[id])
+          );
+          if (selExIds.size > 0) {
+            const selExEls = (api.getSceneElements() as unknown as ExEl[]).filter(
+              (el) => !el.isDeleted && selExIds.has(el.id)
+            );
+            const exBox = getElementsScreenBox(
+              selExEls,
+              viewport,
+              st.offsetLeft ?? 0,
+              st.offsetTop ?? 0
+            );
+            if (exBox) {
+              if (exBox.left < minL) minL = exBox.left;
+              if (exBox.top < minT) minT = exBox.top;
+              if (exBox.right > maxR) maxR = exBox.right;
+              if (exBox.bottom > maxB) maxB = exBox.bottom;
+            }
+          }
+        }
+
+        if (!Number.isFinite(minL) || maxR <= minL || maxB <= minT) return null;
+        const pad = 6;
+        return (
+          <div
+            className="kairo-unified-multisel-box"
+            style={{
+              left: minL - pad,
+              top: minT - pad,
+              width: maxR - minL + pad * 2,
+              height: maxB - minT + pad * 2,
+            }}
+          />
+        );
+      })()}
+
       {/* Rich Text Blocks on Canvas */}
       {items.map((item) => {
         const isSelected = item.id === selectedId;
+        const isMultiSelected = multiSelectedIds.includes(item.id);
         const isEditing = item.id === editingId;
         const isAutoW = item.autoWidth !== false;
         const hasBoxStyle =
@@ -1370,7 +1510,7 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
         const screenY = toScreenY(item.y);
         // Back-layer texts sit between background grid (0) and Excalidraw canvas (10),
         // so opaque images/shapes cover them; while actively selected/editing they lift so handles remain draggable.
-        const boxZIndex = isEditing || isSelected ? 29 : isBackLayer ? 5 : 22;
+        const boxZIndex = isEditing || isSelected || isMultiSelected ? 29 : isBackLayer ? 5 : 22;
 
         return (
           <div
@@ -1390,7 +1530,7 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
               ref={(el) => {
                 boxRefs.current[item.id] = el;
               }}
-              className={`kairo-rt-box ${isSelected ? "selected" : ""} ${isEditing ? "editing" : ""}`}
+              className={`kairo-rt-box ${isSelected || isMultiSelected ? "selected" : ""} ${isEditing ? "editing" : ""}`}
               style={{
                 position: "relative",
                 width: isAutoW ? "fit-content" : item.width,
@@ -1405,9 +1545,13 @@ export const RichTextLayer: React.FC<RichTextLayerProps> = ({
                 border:
                   item.borderColor && item.borderColor !== "transparent"
                     ? `${item.borderWidth || 2}px solid ${item.borderColor}`
-                    : isSelected
+                    : isSelected || isMultiSelected
                     ? `${1.5 * invZoom}px solid #3b82f6`
                     : `${1.5 * invZoom}px solid transparent`,
+                boxShadow:
+                  isMultiSelected && item.borderColor && item.borderColor !== "transparent"
+                    ? `0 0 0 ${1.5 * invZoom}px #3b82f6`
+                    : undefined,
                 borderRadius: hasBoxStyle ? 6 : 0,
                 padding: hasBoxStyle ? "6px 10px" : "0 1px",
                 opacity: (item.opacity ?? 100) / 100,

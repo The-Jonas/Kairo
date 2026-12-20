@@ -55,6 +55,7 @@ export function createFramePresetElement(
       width,
       height,
       name,
+      children: [],
     } as never,
   ]);
 }

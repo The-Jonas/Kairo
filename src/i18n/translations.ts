@@ -85,6 +85,26 @@ export interface TranslationDictionary {
     hoursAgo: string;
     daysAgo: string;
   };
+  slides: {
+    title: string;
+    buttonTitle: string;
+    slidePrefix: string;
+    present: string;
+    newSlide: string;
+    addSlideHint: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    moveUp: string;
+    moveDown: string;
+    rename: string;
+    delete: string;
+    close: string;
+    prevSlide: string;
+    nextSlide: string;
+    laser: string;
+    fullscreen: string;
+    exit: string;
+  };
   historyDrawer: {
     title: string;
     saveCheckpoint: string;
@@ -527,6 +547,26 @@ export const translations: Record<Language, TranslationDictionary> = {
       minsAgo: "min atrás",
       hoursAgo: "h atrás",
       daysAgo: "d atrás",
+    },
+    slides: {
+      title: "Slides",
+      buttonTitle: "Slides e Apresentação",
+      slidePrefix: "Slide",
+      present: "Apresentar",
+      newSlide: "Novo slide",
+      addSlideHint: "Adicionar quadro 16:9 como próximo slide",
+      emptyTitle: "Nenhum slide ainda",
+      emptyDesc: "Clique em Novo slide ou crie Frames no quadro para montar sua apresentação.",
+      moveUp: "Mover para cima",
+      moveDown: "Mover para baixo",
+      rename: "Renomear slide",
+      delete: "Excluir slide",
+      close: "Fechar painel",
+      prevSlide: "Slide anterior (←)",
+      nextSlide: "Próximo slide (→)",
+      laser: "Ponteiro laser",
+      fullscreen: "Tela cheia",
+      exit: "Sair",
     },
     historyDrawer: {
       title: "Histórico do Board",
@@ -1007,6 +1047,26 @@ export const translations: Record<Language, TranslationDictionary> = {
       minsAgo: "m ago",
       hoursAgo: "h ago",
       daysAgo: "d ago",
+    },
+    slides: {
+      title: "Slides",
+      buttonTitle: "Slides & Presentation",
+      slidePrefix: "Slide",
+      present: "Present",
+      newSlide: "New slide",
+      addSlideHint: "Add a 16:9 frame as the next slide",
+      emptyTitle: "No slides yet",
+      emptyDesc: "Click New slide or create Frames on the board to build your presentation.",
+      moveUp: "Move up",
+      moveDown: "Move down",
+      rename: "Rename slide",
+      delete: "Delete slide",
+      close: "Close panel",
+      prevSlide: "Previous slide (←)",
+      nextSlide: "Next slide (→)",
+      laser: "Laser pointer",
+      fullscreen: "Fullscreen",
+      exit: "Exit",
     },
     historyDrawer: {
       title: "Board History",
