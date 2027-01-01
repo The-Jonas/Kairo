@@ -54,6 +54,13 @@ export const DEFAULT_PREFERENCES: KairoPreferences = {
   showToolDescriptions: true,
   uiTheme: "light",
   drawSlots: DEFAULT_DRAW_SLOTS,
+  snapToGrid: false,
+  showComments: true,
+  showObjectDimensions: false,
+  showUndoRedo: true,
+  showConnectors: true,
+  alignObjects: true,
+  inputMode: "auto",
 };
 
 export function loadPreferences(): KairoPreferences {
@@ -119,6 +126,7 @@ export function createBoardRecord(params: {
     format: "kairo",
     version: 1,
     name: board?.name || name,
+    ...(board?.icon ? { icon: board.icon } : {}),
     updatedAt: board?.updatedAt || new Date().toISOString(),
     gridStyle: board?.gridStyle || gridStyle,
     backgroundColor: board?.backgroundColor || backgroundColor,
@@ -170,13 +178,27 @@ export function loadAllBoards(defaultName: string): KairoBoardRecord[] {
 }
 
 export function saveAllBoards(boards: KairoBoardRecord[]): void {
-  // Primary persistence in IndexedDB (handles large images & many boards)
+  // Primary persistence in IndexedDB (handles large images & many boards reliably)
   void idbSet(BOARDS_KEY, boards);
   try {
     // Best-effort lightweight mirror in localStorage when within quota
     localStorage.setItem(BOARDS_KEY, JSON.stringify(boards));
   } catch {
-    // Expected when boards contain large images — IndexedDB holds the full copy safely!
+    // Expected when boards contain large images — remove stale full copy and store a
+    // lightweight no-files mirror so localStorage never holds an outdated version of the board.
+    try {
+      const light = boards.map((b) => ({
+        ...b,
+        scene: b.scene ? { ...b.scene, files: {} } : b.scene,
+      }));
+      localStorage.setItem(BOARDS_KEY, JSON.stringify(light));
+    } catch {
+      try {
+        localStorage.removeItem(BOARDS_KEY);
+      } catch {
+        // Ignore
+      }
+    }
   }
 }
 
@@ -282,18 +304,20 @@ export async function deleteCustomTemplateAsync(
 
 export function buildKairoFile(params: {
   name: string;
+  icon?: string;
   gridStyle: GridStyle;
   backgroundColor: string;
   comments: KairoComment[];
   richTexts?: KairoRichText[];
   api: ExcalidrawImperativeAPI;
 }): KairoBoardFile {
-  const { name, gridStyle, backgroundColor, comments, richTexts = [], api } = params;
+  const { name, icon, gridStyle, backgroundColor, comments, richTexts = [], api } = params;
   const appState = api.getAppState();
   return {
     format: "kairo",
     version: 1,
     name,
+    ...(icon ? { icon } : {}),
     updatedAt: new Date().toISOString(),
     gridStyle,
     backgroundColor,
@@ -334,6 +358,7 @@ export async function readKairoFile(file: File): Promise<KairoBoardFile> {
     format: "kairo",
     version: 1,
     name: parsed.name || file.name.replace(/\.kairo$/i, ""),
+    ...(typeof parsed.icon === "string" && parsed.icon ? { icon: parsed.icon } : {}),
     updatedAt: parsed.updatedAt || new Date().toISOString(),
     gridStyle: parsed.gridStyle || "dots",
     backgroundColor: parsed.backgroundColor || "#f8fafc",

@@ -8,9 +8,27 @@ const DB_NAME = "kairo_local_db_v1";
 const DB_VERSION = 1;
 const STORE_NAME = "kv";
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+let persistRequested = false;
+
+function requestPersistentStorage() {
+  if (persistRequested) return;
+  persistRequested = true;
+  try {
+    if (typeof navigator !== "undefined" && navigator.storage?.persist) {
+      void navigator.storage.persist();
+    }
+  } catch {
+    // Ignore unsupported environments
+  }
+}
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  requestPersistentStorage();
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
+      dbPromise = null;
       reject(new Error("IndexedDB unavailable"));
       return;
     }
@@ -21,9 +39,19 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("Failed to open IndexedDB"));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error || new Error("Failed to open IndexedDB"));
+    };
   });
+  return dbPromise;
 }
 
 export async function idbGet<T>(key: string): Promise<T | null> {
@@ -47,9 +75,10 @@ export async function idbSet<T>(key: string, value: T): Promise<boolean> {
     return await new Promise<boolean>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       const store = tx.objectStore(STORE_NAME);
-      const req = store.put(value, key);
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => reject(req.error);
+      store.put(value, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("IndexedDB transaction aborted"));
     });
   } catch {
     return false;

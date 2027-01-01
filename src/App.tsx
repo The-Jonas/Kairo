@@ -11,7 +11,7 @@ import { StickerHold } from "./components/StickerHold";
 import { Minimap } from "./components/Minimap";
 import { reconcileArrowAnchors, type AEl } from "./utils/arrowAnchors";
 import { syncHistorySnapshot } from "./utils/historySync";
-import { stickerDataUrl } from "./data/stickers";
+import { STICKERS, stickerDataUrl } from "./data/stickers";
 import type { Sticker } from "./data/stickers";
 import type {
   DrawPreset,
@@ -60,6 +60,7 @@ import {
   type TemplateDefinition,
 } from "./utils/excalidrawBuilders";
 import { TopBar } from "./components/TopBar";
+import { BoardIconCaptureOverlay } from "./components/BoardIconCaptureOverlay";
 import {
   FloatingToolbar,
   type FramePresetOption,
@@ -105,6 +106,19 @@ import { recognizeSmartShape, type RawFreedrawElement } from "./utils/drawTools"
 import { EXCALIDRAW_UI_OPTIONS, isDarkColor } from "./utils/appHelpers";
 import { buildGridStyle } from "./utils/gridStyle";
 import { useListAutoContinue } from "./hooks/useListAutoContinue";
+import { useArrowKeyPan } from "./hooks/useArrowKeyPan";
+
+const STICKER_ID_SET = new Set(STICKERS.map((s) => s.id));
+
+const isStickerEl = (el: {
+  type?: string;
+  fileId?: string | null;
+  customData?: { kairoSticker?: boolean };
+}) => {
+  if (el.customData?.kairoSticker) return true;
+  if (el.type !== "image" || !el.fileId) return false;
+  return STICKER_ID_SET.has(el.fileId.replace(/-(pt|en|pt-BR)$/, ""));
+};
 
 const isNoteOrNoteText = (
   el: { customData?: { kairoNote?: string }; containerId?: string | null },
@@ -164,6 +178,27 @@ export const App: React.FC = () => {
   const [boardName, setBoardName] = useState<string>(
     () => initialBoardsState.active.name || translations[prefs.language].untitledBoard
   );
+  const [boardIcon, setBoardIcon] = useState<string | undefined>(
+    () => initialBoardsState.active.icon
+  );
+  const [capturingBoardIcon, setCapturingBoardIcon] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(
+    () => typeof document !== "undefined" && Boolean(document.fullscreenElement)
+  );
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+    } else {
+      void document.documentElement.requestFullscreen?.();
+    }
+  }, []);
   const [comments, setComments] = useState<KairoComment[]>(
     () => initialBoardsState.active.comments || []
   );
@@ -288,45 +323,55 @@ export const App: React.FC = () => {
     savePreferences(prefs);
   }, [prefs]);
 
-  // Hydrate full boards (including large embedded images), history, and custom templates from IndexedDB
+  // Hydrate full boards (including large embedded images), history, and custom templates from IndexedDB.
+  // CRITICAL: wait until excalidrawAPI is ready before hydrating & before enabling autosave,
+  // otherwise an early autosave could overwrite IndexedDB with a stale localStorage fallback!
   useEffect(() => {
+    if (!excalidrawAPI || idbHydratedRef.current) return;
     let cancelled = false;
     void (async () => {
-      const [idbBoards, idbTemplates] = await Promise.all([
-        loadAllBoardsAsync(translations[initialPrefs.language].untitledBoard),
-        loadCustomTemplatesAsync(),
-      ]);
-      if (cancelled) return;
-      setCustomTemplates(idbTemplates);
-      if (idbBoards.length > 0 && !idbHydratedRef.current) {
-        idbHydratedRef.current = true;
-        boardsRef.current = idbBoards;
-        setBoards(idbBoards);
-        const savedId = getActiveBoardId();
-        const active = idbBoards.find((b) => b.id === savedId) || idbBoards[0];
-        if (active) {
-          const hist = await loadBoardHistoryAsync(active.id);
-          if (!cancelled) setHistoryEntries(hist);
-          if (excalidrawAPI && active.scene) {
-            if (active.scene.files && typeof active.scene.files === "object") {
-              const filesList = Object.values(active.scene.files);
-              if (filesList.length > 0) {
-                excalidrawAPI.addFiles(filesList as never);
+      try {
+        const [idbBoards, idbTemplates] = await Promise.all([
+          loadAllBoardsAsync(translations[initialPrefs.language].untitledBoard),
+          loadCustomTemplatesAsync(),
+        ]);
+        if (cancelled) return;
+        setCustomTemplates(idbTemplates);
+        if (idbBoards.length > 0) {
+          boardsRef.current = idbBoards;
+          setBoards(idbBoards);
+          const savedId = getActiveBoardId();
+          const active = idbBoards.find((b) => b.id === savedId) || idbBoards[0];
+          if (active) {
+            setActiveBoardIdState(active.id);
+            setBoardName(active.name);
+            setBoardIcon(active.icon);
+            setComments(active.comments || []);
+            setRichTexts(active.richTexts || []);
+            const hist = await loadBoardHistoryAsync(active.id);
+            if (!cancelled) setHistoryEntries(hist);
+            if (!cancelled && active.scene) {
+              if (active.scene.files && typeof active.scene.files === "object") {
+                const filesList = Object.values(active.scene.files);
+                if (filesList.length > 0) {
+                  excalidrawAPI.addFiles(filesList as never);
+                }
               }
-            }
-            const curEls = excalidrawAPI.getSceneElements();
-            const idbEls = active.scene.elements || [];
-            if (idbEls.length > curEls.length) {
+              const idbEls = active.scene.elements || [];
               excalidrawAPI.updateScene({
                 elements: idbEls as never,
                 appState: {
                   ...(active.scene.appState || {}),
                   viewBackgroundColor: "transparent",
                 } as never,
+                captureUpdate: CaptureUpdateAction.NEVER,
               });
             }
-            setRichTexts(active.richTexts || []);
           }
+        }
+      } finally {
+        if (!cancelled) {
+          idbHydratedRef.current = true;
         }
       }
     })();
@@ -338,20 +383,88 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!excalidrawAPI) return;
     const st = excalidrawAPI.getAppState();
-    if (st.viewBackgroundColor !== "transparent" || !st.objectsSnapModeEnabled) {
+    const wantGridMode = Boolean(prefs.snapToGrid);
+    const wantGridSize = prefs.gridSize || 28;
+    const wantAlign = prefs.alignObjects ?? true;
+    if (
+      st.viewBackgroundColor !== "transparent" ||
+      st.objectsSnapModeEnabled !== wantAlign ||
+      st.gridModeEnabled !== wantGridMode ||
+      (wantGridMode && st.gridSize !== wantGridSize)
+    ) {
       excalidrawAPI.updateScene({
         appState: {
           viewBackgroundColor: "transparent",
-          objectsSnapModeEnabled: true,
+          objectsSnapModeEnabled: wantAlign,
+          gridModeEnabled: wantGridMode,
+          gridSize: wantGridSize,
         },
       });
     }
-  }, [excalidrawAPI]);
+  }, [excalidrawAPI, prefs.snapToGrid, prefs.gridSize, prefs.alignObjects]);
+
+  // Miro-style Mouse vs Trackpad wheel navigation:
+  // In "mouse" mode (or "auto" when a discrete mouse wheel is detected), plain wheel zooms around cursor!
+  useEffect(() => {
+    if (!excalidrawAPI) return;
+    const mode = prefs.inputMode ?? "auto";
+    if (mode === "trackpad") return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.closest(".kairo-canvas-host")) return;
+      if (
+        target.closest(
+          ".kairo-toolbar-dock, .kairo-dropdown, .kairo-submenu, .kairo-et-popover, .kairo-drawer, .kairo-slides-panel, .kairo-search-panel"
+        )
+      ) {
+        return;
+      }
+      if (mode === "auto") {
+        // Trackpads emit small/fractional deltas or horizontal deltaX; mouse wheels emit discrete integer deltaY
+        const isLikelyMouse =
+          e.deltaX === 0 &&
+          Math.abs(e.deltaY) >= 50 &&
+          Math.abs(e.deltaY - Math.round(e.deltaY)) < 0.01;
+        if (!isLikelyMouse) return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const st = excalidrawAPI.getAppState();
+      const curZ = st.zoom?.value || 1;
+      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      const nextZ = Math.max(0.1, Math.min(10, curZ * factor));
+      if (Math.abs(nextZ - curZ) < 1e-5) return;
+
+      const cx = e.clientX - (st.offsetLeft ?? 0);
+      const cy = e.clientY - (st.offsetTop ?? 0);
+      const sceneX = cx / curZ - st.scrollX;
+      const sceneY = cy / curZ - st.scrollY;
+      const nextScrollX = cx / nextZ - sceneX;
+      const nextScrollY = cy / nextZ - sceneY;
+
+      excalidrawAPI.updateScene({
+        appState: {
+          scrollX: nextScrollX,
+          scrollY: nextScrollY,
+          zoom: { value: nextZ as never },
+        },
+      });
+      setViewport({ scrollX: nextScrollX, scrollY: nextScrollY, zoom: nextZ });
+    };
+
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener("wheel", onWheel, true);
+  }, [excalidrawAPI, prefs.inputMode]);
 
   const snapshotCurrentBoard = useCallback((): KairoBoardRecord[] => {
-    if (!excalidrawAPI) return boardsRef.current;
+    if (!excalidrawAPI || !idbHydratedRef.current) return boardsRef.current;
     const boardFile = buildKairoFile({
       name: boardName,
+      icon: boardIcon,
       gridStyle: prefs.gridStyle,
       backgroundColor: prefs.backgroundColor,
       comments,
@@ -399,6 +512,7 @@ export const App: React.FC = () => {
     excalidrawAPI,
     activeBoardId,
     boardName,
+    boardIcon,
     prefs.language,
     prefs.gridStyle,
     prefs.backgroundColor,
@@ -407,11 +521,12 @@ export const App: React.FC = () => {
   ]);
 
   const scheduleAutosave = useCallback(() => {
-    if (!excalidrawAPI) return;
+    if (!excalidrawAPI || !idbHydratedRef.current) return;
     if (autosaveTimerRef.current) {
       window.clearTimeout(autosaveTimerRef.current);
     }
     autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
       snapshotCurrentBoard();
     }, 600);
   }, [excalidrawAPI, snapshotCurrentBoard]);
@@ -419,6 +534,29 @@ export const App: React.FC = () => {
   useEffect(() => {
     scheduleAutosave();
   }, [scheduleAutosave]);
+
+  // Flush any pending autosave immediately when the user switches tabs, closes the browser, or shuts down the PC
+  useEffect(() => {
+    const flushNow = () => {
+      if (!idbHydratedRef.current) return;
+      if (autosaveTimerRef.current) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      snapshotCurrentBoard();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushNow();
+    };
+    window.addEventListener("pagehide", flushNow);
+    window.addEventListener("beforeunload", flushNow);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushNow);
+      window.removeEventListener("beforeunload", flushNow);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [snapshotCurrentBoard]);
 
   const updatePref = <K extends keyof KairoPreferences>(
     key: K,
@@ -836,14 +974,18 @@ export const App: React.FC = () => {
         case "p":
           intercept();
           setOpenSubmenu(null);
-          handleSelectDrawPreset(
-            drawPreset === "eraser" ||
-              drawPreset === "precisionEraser" ||
-              drawPreset === "strokeEraser" ||
-              drawPreset === "lasso"
-              ? "pen"
-              : drawPreset
-          );
+          if (e.shiftKey) {
+            handleSelectDrawPreset("highlighter");
+          } else {
+            handleSelectDrawPreset(
+              drawPreset === "eraser" ||
+                drawPreset === "precisionEraser" ||
+                drawPreset === "strokeEraser" ||
+                drawPreset === "lasso"
+                ? "pen"
+                : drawPreset
+            );
+          }
           break;
         case "e":
           intercept();
@@ -872,6 +1014,15 @@ export const App: React.FC = () => {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [excalidrawAPI, handleSelectTool, handleSelectShape, handleSelectDrawPreset, handleInsertClueCard, drawPreset]);
+
+  useArrowKeyPan({
+    api: excalidrawAPI,
+    disabled: presentationIndex !== null,
+    isHandToolActive: () => activeToolRef.current === "hand",
+    hasExtraSelection: () =>
+      Boolean(selectedRichTextId) || multiSelectedRichTextIdsRef.current.length > 0,
+    onViewportSync: setViewport,
+  });
 
   useListAutoContinue();
 
@@ -1460,6 +1611,7 @@ export const App: React.FC = () => {
       setActiveBoardIdState(target.id);
       setActiveBoardId(target.id);
       setBoardName(target.name);
+      setBoardIcon(target.icon);
       updatePref("gridStyle", target.gridStyle || "dots");
       updatePref("backgroundColor", target.backgroundColor || "#f8fafc");
       setComments(target.comments || []);
@@ -1586,6 +1738,7 @@ export const App: React.FC = () => {
     if (!excalidrawAPI) return;
     const boardFile = buildKairoFile({
       name: boardName,
+      icon: boardIcon,
       gridStyle: prefs.gridStyle,
       backgroundColor: prefs.backgroundColor,
       comments,
@@ -1653,6 +1806,7 @@ export const App: React.FC = () => {
     if (!excalidrawAPI) return;
     const boardFile = buildKairoFile({
       name: boardName,
+      icon: boardIcon,
       gridStyle: prefs.gridStyle,
       backgroundColor: prefs.backgroundColor,
       comments,
@@ -1673,6 +1827,10 @@ export const App: React.FC = () => {
       updatePref("gridStyle", board.gridStyle);
       updatePref("backgroundColor", board.backgroundColor);
       setComments(board.comments);
+      setRichTexts(board.richTexts || []);
+      setSelectedRichTextId(null);
+      setMultiSelectedRichTextIds([]);
+      multiSelAnchorRef.current = null;
 
       if (board.scene.files && typeof board.scene.files === "object") {
         const filesList = Object.values(board.scene.files);
@@ -1687,6 +1845,7 @@ export const App: React.FC = () => {
           ...(board.scene.appState || {}),
           viewBackgroundColor: "transparent",
         } as never,
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       });
       showToast(t.status.loadedKairo);
     } catch {
@@ -2116,14 +2275,18 @@ export const App: React.FC = () => {
 
       if (didRevertWholeArrowDrag && excalidrawAPI) {
         isSyncingAttachedRef.current = true;
-        excalidrawAPI.updateScene({ elements: guardedEls as never });
+        excalidrawAPI.updateScene({
+          elements: guardedEls as never,
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
         window.requestAnimationFrame(() => {
           isSyncingAttachedRef.current = false;
         });
         return;
       }
 
-      // Miro-style smart attachment: when an image moves or resizes, move & scale annotations (drawings, shapes, rich text, comments) on top of it
+      // Miro-style smart attachment: when an image or sticky note moves or resizes,
+      // move & scale annotations (drawings, shapes, rich text, comments) on top of it
       const nextImageMap = new Map<string, ImageRect>();
       const changedImages: {
         id: string;
@@ -2133,7 +2296,11 @@ export const App: React.FC = () => {
       }[] = [];
 
       typedEls.forEach((el, idx) => {
-        if (el.isDeleted || el.type !== "image") return;
+        const customData = (el as { customData?: { kairoNote?: string; kairoCard?: unknown } }).customData;
+        const kairoNote = customData?.kairoNote;
+        const isRegularImage = el.type === "image" && !isStickerEl(el as never) && kairoNote !== "pad";
+        const isAttachHost = isRegularImage || kairoNote === "sticky" || Boolean(customData?.kairoCard);
+        if (el.isDeleted || !isAttachHost) return;
         const currRect: ImageRect = {
           x: el.x,
           y: el.y,
@@ -2164,8 +2331,8 @@ export const App: React.FC = () => {
       if (changedImages.length > 0 && excalidrawAPI && !isSyncingAttachedRef.current) {
         const selectedSet = new Set(nextSelected);
 
-        // Freeze which drawings/texts/comments were ALREADY on top of each image when the drag/resize began,
-        // so dragging an image across unrelated words or drawings never pushes/grabs them by the edge.
+        // Freeze which drawings/texts/comments were ALREADY on top of each host when the drag/resize began,
+        // so dragging an image or sticky note across unrelated words or drawings never grabs them by the edge.
         let attachMap = frozenImageAttachmentsRef.current;
         if (!attachMap) {
           attachMap = new Map();
@@ -2175,12 +2342,26 @@ export const App: React.FC = () => {
               if (
                 el.isDeleted ||
                 el.locked ||
-                el.type === "image" ||
+                el.id === img.id ||
+                (el.type === "image" && !isStickerEl(el as never)) ||
                 el.type === "frame" ||
                 selectedSet.has(el.id) ||
                 isNoteOrNoteText(el, typedEls)
               ) {
                 return;
+              }
+              // Skip arrows/lines already bound to this host (Excalidraw updates their endpoints natively)
+              if (el.type === "arrow" || el.type === "line") {
+                const lineEl = el as RawFreedrawElement & {
+                  startBinding?: { elementId?: string } | null;
+                  endBinding?: { elementId?: string } | null;
+                };
+                if (
+                  lineEl.startBinding?.elementId === img.id ||
+                  lineEl.endBinding?.elementId === img.id
+                ) {
+                  return;
+                }
               }
               const [cx, cy] = getAttachableCenter(el as unknown as AttachableExcalidrawEl);
               if (idx > img.index && isPointInsideRect(cx, cy, img.prev)) {
@@ -2275,7 +2456,10 @@ export const App: React.FC = () => {
 
         if (didTransformAny) {
           isSyncingAttachedRef.current = true;
-          excalidrawAPI.updateScene({ elements: nextElements as never });
+          excalidrawAPI.updateScene({
+            elements: nextElements as never,
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
           window.requestAnimationFrame(() => {
             isSyncingAttachedRef.current = false;
           });
@@ -2525,6 +2709,18 @@ export const App: React.FC = () => {
         />
       )}
 
+      {capturingBoardIcon && (
+        <BoardIconCaptureOverlay
+          hint={t.menu.captureHint}
+          backgroundColor={prefs.backgroundColor}
+          onCapture={(dataUrl) => {
+            setBoardIcon(dataUrl);
+            setCapturingBoardIcon(false);
+          }}
+          onCancel={() => setCapturingBoardIcon(false)}
+        />
+      )}
+
       <QuickConnectors
         t={t}
         api={excalidrawAPI}
@@ -2532,17 +2728,58 @@ export const App: React.FC = () => {
         viewport={viewport}
         sceneTick={sceneTick}
         darkBg={isDarkColor(prefs.backgroundColor)}
-        enabled={activeTool === "select"}
+        enabled={activeTool === "select" && (prefs.showConnectors ?? true)}
         onArrowEditActiveChange={(active) => {
           isEditingArrowViaHandleRef.current = active;
         }}
       />
+
+      {presentationIndex === null && prefs.showObjectDimensions && (() => {
+        if (!excalidrawAPI) return null;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        if (selectedIds.length > 0) {
+          const selSet = new Set(selectedIds);
+          for (const el of excalidrawAPI.getSceneElements()) {
+            if (!el.isDeleted && selSet.has(el.id)) {
+              minX = Math.min(minX, el.x);
+              minY = Math.min(minY, el.y);
+              maxX = Math.max(maxX, el.x + el.width);
+              maxY = Math.max(maxY, el.y + el.height);
+            }
+          }
+        } else if (selectedRichTextId) {
+          const rt = richTexts.find((r) => r.id === selectedRichTextId);
+          if (rt) {
+            minX = rt.x;
+            minY = rt.y;
+            maxX = rt.x + rt.width;
+            maxY = rt.y + rt.fontSize * rt.lineHeight;
+          }
+        }
+        if (!Number.isFinite(minX)) return null;
+        const w = Math.round(maxX - minX);
+        const h = Math.round(maxY - minY);
+        const st = excalidrawAPI.getAppState();
+        const cx = (st.offsetLeft ?? 0) + ((minX + maxX) / 2 + viewport.scrollX) * viewport.zoom;
+        const by = (st.offsetTop ?? 0) + (maxY + viewport.scrollY) * viewport.zoom + 12;
+        return (
+          <div className="kairo-dim-badge" style={{ left: cx, top: by }}>
+            {w} × {h} px
+          </div>
+        );
+      })()}
 
       {presentationIndex === null && (
       <TopBar
         t={t}
         boardName={boardName}
         onBoardNameChange={setBoardName}
+        boardIcon={boardIcon}
+        onBoardIconChange={setBoardIcon}
+        onStartCaptureIcon={() => setCapturingBoardIcon(true)}
         language={prefs.language}
         onLanguageChange={(lang: Language) => updatePref("language", lang)}
         gridStyle={prefs.gridStyle}
@@ -2565,12 +2802,31 @@ export const App: React.FC = () => {
         onToggleUiTheme={() =>
           updatePref("uiTheme", prefs.uiTheme === "dark" ? "light" : "dark")
         }
+        onSetUiTheme={(theme) => updatePref("uiTheme", theme)}
         zoomPercent={Math.round(viewport.zoom * 100)}
         onResetZoom={handleResetZoom}
         onFitToScreen={handleFitToScreen}
         onZoomBy={handleZoomBy}
         minimapOpen={minimapOpen}
         onToggleMinimap={() => setMinimapOpen((v) => !v)}
+        snapToGrid={Boolean(prefs.snapToGrid)}
+        onToggleSnapToGrid={() => updatePref("snapToGrid", !prefs.snapToGrid)}
+        showComments={prefs.showComments ?? true}
+        onToggleShowComments={() => updatePref("showComments", !(prefs.showComments ?? true))}
+        showObjectDimensions={Boolean(prefs.showObjectDimensions)}
+        onToggleShowObjectDimensions={() =>
+          updatePref("showObjectDimensions", !prefs.showObjectDimensions)
+        }
+        showUndoRedo={prefs.showUndoRedo ?? true}
+        onToggleShowUndoRedo={() => updatePref("showUndoRedo", !(prefs.showUndoRedo ?? true))}
+        showConnectors={prefs.showConnectors ?? true}
+        onToggleShowConnectors={() => updatePref("showConnectors", !(prefs.showConnectors ?? true))}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
+        alignObjects={prefs.alignObjects ?? true}
+        onToggleAlignObjects={() => updatePref("alignObjects", !(prefs.alignObjects ?? true))}
+        inputMode={prefs.inputMode ?? "auto"}
+        onInputModeChange={(mode) => updatePref("inputMode", mode)}
         searchOpen={showSearch}
         onToggleSearch={() => setShowSearch((v) => !v)}
         slidesOpen={showSlidesPanel}
@@ -2655,6 +2911,7 @@ export const App: React.FC = () => {
         onSelectFramePreset={handleSelectFramePreset}
         language={prefs.language}
         onInsertSticker={handleInsertSticker}
+        showUndoRedo={prefs.showUndoRedo ?? true}
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
@@ -2703,6 +2960,7 @@ export const App: React.FC = () => {
           />
         )}
 
+      {((prefs.showComments ?? true) || activeTool === "comment") && (
       <CommentsLayer
         t={t}
         comments={comments}
@@ -2713,6 +2971,7 @@ export const App: React.FC = () => {
         onDeleteComment={handleDeleteComment}
         onCancelCommentMode={() => setActiveTool("select")}
       />
+      )}
 
       {showSearch && (
         <BoardSearchBar

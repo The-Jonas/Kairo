@@ -47,6 +47,8 @@ export const QuickInspector: React.FC<QuickInspectorProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
+  if (!hasSelection) return null;
+
   return (
     <aside
       className={`kairo-quick-inspector ${collapsed ? "collapsed" : ""} ${!hasSelection ? "idle" : ""}`}

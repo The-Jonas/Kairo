@@ -74,7 +74,16 @@ export function createStickerElement(x: number, y: number, emoji: string, fontSi
 
 export function createStickerImageElement(x: number, y: number, size: number, fileId: string) {
   return convertToExcalidrawElements([
-    { type: "image", x: x - size / 2, y: y - size / 2, width: size, height: size, fileId, status: "saved" } as never,
+    {
+      type: "image",
+      x: x - size / 2,
+      y: y - size / 2,
+      width: size,
+      height: size,
+      fileId,
+      status: "saved",
+      customData: { kairoSticker: true },
+    } as never,
   ]);
 }
 

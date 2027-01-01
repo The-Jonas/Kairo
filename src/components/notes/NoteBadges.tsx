@@ -160,8 +160,8 @@ const AnimatedPadStack: React.FC<{
             </linearGradient>
           </defs>
 
-          {/* Clean white card interior backing strictly inside the stack area while animating */}
-          <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
+          {/* Clean white card interior backing covering the rest-state SVG flare on both sides while animating */}
+          <rect x={-padX} y={-1} width={W + padX * 2} height={H + padB} fill="#ffffff" />
 
           {/* Base stack & deep shadow */}
           <g filter={`url(#sh-${gid})`}>

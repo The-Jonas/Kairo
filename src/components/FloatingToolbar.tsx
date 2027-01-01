@@ -3,27 +3,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { StickerPanel } from "./StickerPanel";
 import type { Sticker } from "../data/stickers";
 import {
-  MousePointer2,
-  Hand,
-  LayoutGrid,
-  LayoutTemplate,
   StickyNote,
-  Type,
-  Shapes,
-  Frame,
-  Smile,
-  MessageSquare,
-  Undo2,
-  Redo2,
   Square,
   Circle,
   Diamond,
   ArrowUpRight,
   Minus,
-  Highlighter,
-  Eraser,
-  PenOff,
-  Lasso,
   Check,
   Columns3,
   Table2,
@@ -43,6 +28,27 @@ import {
   FileSearch,
   Grid3X3,
 } from "lucide-react";
+import {
+  CommentToolIcon,
+  EraserToolIcon,
+  FrameToolIcon,
+  HandToolIcon,
+  HighlighterToolIcon,
+  InsertBlocksToolIcon,
+  LassoToolIcon,
+  PenToolIcon,
+  PrecisionEraserToolIcon,
+  RedoToolIcon,
+  SelectToolIcon,
+  ShapesToolIcon,
+  SmartDrawingToolIcon,
+  StickersToolIcon,
+  StickyNoteToolIcon,
+  StrokeEraserToolIcon,
+  TemplatesToolIcon,
+  TextToolIcon,
+  UndoToolIcon,
+} from "./ToolbarIcons";
 import type {
   DrawPreset,
   DrawSlot,
@@ -89,6 +95,7 @@ interface FloatingToolbarProps {
   onSelectFramePreset: (preset: FramePresetOption) => void;
   language: Language;
   onInsertSticker: (sticker: Sticker, origin: { x: number; y: number; size: number }) => void;
+  showUndoRedo?: boolean;
   onUndo: () => void;
   onRedo: () => void;
 }
@@ -102,55 +109,6 @@ const MIRO_PALETTE = [
   "#475569", "#bfdbfe", "#60a5fa", "#2563eb", "#0f172a",
   "#e0e7ff", "#818cf8", "#6d28d9", "#f472b6", "#db2777",
 ];
-
-const PenTipIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.9"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M19.5 11.5 13 18l-8 2.5L7.5 12.5 14 6" />
-    <path d="M7.5 12.5 13 18" />
-    <path d="M5 20.5 8.5 17" />
-  </svg>
-);
-
-const SmartDrawingIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {/* Partial circle/arc top-left */}
-    <path d="M12.5 7.5A5.5 5.5 0 1 0 7.5 15" />
-    {/* Clean rounded square bottom-right */}
-    <rect x="10" y="10.5" width="9.5" height="9.5" rx="2" />
-    {/* Tiny sparkle top-right */}
-    <path d="M18.5 3.5v4" />
-    <path d="M16.5 5.5h4" />
-  </svg>
-);
-
-const PrecisionEraserIcon: React.FC<{ size?: number }> = ({ size = 19 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
-    <path d="M5 11l9 9" />
-    <circle cx="17" cy="20" r="1" fill="currentColor" stroke="none" />
-    <circle cx="20" cy="17" r="1" fill="currentColor" stroke="none" />
-    <circle cx="21" cy="21" r="1" fill="currentColor" stroke="none" />
-  </svg>
-);
-
 
 export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   t,
@@ -175,6 +133,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onSelectFramePreset,
   language,
   onInsertSticker,
+  showUndoRedo = true,
   onUndo,
   onRedo,
 }) => {
@@ -238,35 +197,36 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const activeDrawIcon = (() => {
     switch (drawPreset) {
       case "highlighter":
-        return <Highlighter size={19} />;
+        return <HighlighterToolIcon size={26} />;
       case "smart":
-        return <SmartDrawingIcon size={19} />;
+        return <SmartDrawingToolIcon size={26} />;
       case "eraser":
-        return <Eraser size={19} />;
+        return <EraserToolIcon size={26} />;
       case "precisionEraser":
-        return <PrecisionEraserIcon size={19} />;
+        return <PrecisionEraserToolIcon size={26} />;
       case "strokeEraser":
-        return <PenOff size={19} />;
+        return <StrokeEraserToolIcon size={26} />;
       case "lasso":
-        return <Lasso size={19} />;
+        return <LassoToolIcon size={26} />;
       case "pen":
       default:
-        return <PenTipIcon size={19} />;
+        return <PenToolIcon size={26} />;
     }
   })();
 
-  const tools: { id: KairoTool; icon: React.ReactNode; shortcut: string }[] = [
-    { id: "select", icon: <MousePointer2 size={19} />, shortcut: "V" },
-    { id: "hand", icon: <Hand size={19} />, shortcut: "H" },
-    { id: "insert", icon: <LayoutGrid size={19} />, shortcut: "B" },
-    { id: "templates", icon: <LayoutTemplate size={19} />, shortcut: "G" },
-    { id: "sticky", icon: <StickyNote size={19} />, shortcut: "N" },
-    { id: "text", icon: <Type size={19} />, shortcut: "T" },
-    { id: "shapes", icon: <Shapes size={19} />, shortcut: "S" },
+  // Clean Miro-style fixed-size toolbar: shortcuts only appear on hover for the most important tools
+  const tools: { id: KairoTool; icon: React.ReactNode; shortcut?: string }[] = [
+    { id: "select", icon: <SelectToolIcon size={26} />, shortcut: "V" },
+    { id: "hand", icon: <HandToolIcon size={26} />, shortcut: "H" },
+    { id: "insert", icon: <InsertBlocksToolIcon size={26} /> },
+    { id: "templates", icon: <TemplatesToolIcon size={26} /> },
+    { id: "sticky", icon: <StickyNoteToolIcon size={26} />, shortcut: "N" },
+    { id: "text", icon: <TextToolIcon size={26} />, shortcut: "T" },
+    { id: "shapes", icon: <ShapesToolIcon size={26} /> },
     { id: "draw", icon: activeDrawIcon, shortcut: "P" },
-    { id: "frame", icon: <Frame size={19} />, shortcut: "F" },
-    { id: "stickers", icon: <Smile size={19} />, shortcut: "K" },
-    { id: "comment", icon: <MessageSquare size={19} />, shortcut: "C" },
+    { id: "frame", icon: <FrameToolIcon size={26} />, shortcut: "F" },
+    { id: "stickers", icon: <StickersToolIcon size={26} /> },
+    { id: "comment", icon: <CommentToolIcon size={26} />, shortcut: "C" },
   ];
 
   const insertBlockItems: {
@@ -307,45 +267,41 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const drawItems: {
     id: DrawPreset;
     label: string;
-    desc: string;
+    shortcut?: string;
     icon: React.ReactNode;
   }[] = [
-    { id: "pen", label: t.draw.pen, desc: t.draw.presetHint, icon: <PenTipIcon size={18} /> },
+    { id: "pen", label: t.draw.pen, shortcut: "P", icon: <PenToolIcon size={25} /> },
     {
       id: "highlighter",
       label: t.draw.highlighter,
-      desc: t.draw.presetHint,
-      icon: <Highlighter size={18} />,
+      shortcut: "Shift+P",
+      icon: <HighlighterToolIcon size={25} />,
     },
     {
       id: "smart",
       label: t.draw.smart,
-      desc: t.draw.smartDesc,
-      icon: <SmartDrawingIcon size={18} />,
+      icon: <SmartDrawingToolIcon size={25} />,
     },
     {
       id: "eraser",
       label: t.draw.eraser,
-      desc: t.draw.eraserDesc,
-      icon: <Eraser size={18} />,
-    },
-    {
-      id: "strokeEraser",
-      label: t.draw.strokeEraser,
-      desc: t.draw.strokeEraserDesc,
-      icon: <PenOff size={18} />,
+      shortcut: "E",
+      icon: <EraserToolIcon size={25} />,
     },
     {
       id: "precisionEraser",
       label: t.draw.precisionEraser,
-      desc: t.draw.precisionEraserDesc,
-      icon: <PrecisionEraserIcon />,
+      icon: <PrecisionEraserToolIcon size={25} />,
+    },
+    {
+      id: "strokeEraser",
+      label: t.draw.strokeEraser,
+      icon: <StrokeEraserToolIcon size={25} />,
     },
     {
       id: "lasso",
       label: t.draw.lasso,
-      desc: t.draw.lassoDesc,
-      icon: <Lasso size={18} />,
+      icon: <LassoToolIcon size={25} />,
     },
   ];
 
@@ -380,10 +336,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     },
   ];
 
-  const renderTooltip = (title: string, desc: string) => (
+  void showToolDescriptions;
+  void toolbarScale;
+  const renderTooltip = (title: string, shortcut?: string) => (
     <span className="kairo-tooltip" role="tooltip">
-      <div className="kairo-tooltip-title">{title}</div>
-      {showToolDescriptions && <div className="kairo-tooltip-desc">{desc}</div>}
+      <span className="kairo-tooltip-title">{title}</span>
+      {shortcut && <kbd className="kairo-tooltip-kbd">{shortcut}</kbd>}
     </span>
   );
 
@@ -391,7 +349,6 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     <div
       ref={dockRef}
       className={`kairo-toolbar-dock pos-${position}`}
-      style={{ "--kairo-tb-scale": toolbarScale } as React.CSSProperties}
     >
       <div className="kairo-toolbar-card" style={{ position: "relative" }}>
         {tools.map((tool) => {
@@ -407,8 +364,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               aria-label={meta.name}
             >
               {tool.icon}
-              <span className="kairo-tool-shortcut">{tool.shortcut}</span>
-              {renderTooltip(`${meta.name} (${tool.shortcut})`, meta.desc)}
+              {renderTooltip(meta.name, tool.shortcut)}
             </button>
           );
         })}
@@ -489,12 +445,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 key={item.id}
                 type="button"
                 className={`kairo-tool-btn ${drawPreset === item.id ? "active" : ""}`}
-                style={{ width: 36, height: 36 }}
+                style={{ width: 44, height: 44 }}
                 onClick={() => onSelectDrawPreset(item.id)}
                 aria-label={item.label}
               >
                 {item.icon}
-                {renderTooltip(item.label, item.desc)}
+                {renderTooltip(item.label, item.shortcut)}
               </button>
             ))}
 
@@ -688,26 +644,28 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
       </div>
 
       {/* Undo / Redo card beside or below the toolbar */}
-      <div className="kairo-toolbar-card">
-        <button
-          type="button"
-          className="kairo-tool-btn"
-          onClick={onUndo}
-          aria-label={t.tools.undo.name}
-        >
-          <Undo2 size={18} />
-          {renderTooltip(t.tools.undo.name, t.tools.undo.desc)}
-        </button>
-        <button
-          type="button"
-          className="kairo-tool-btn"
-          onClick={onRedo}
-          aria-label={t.tools.redo.name}
-        >
-          <Redo2 size={18} />
-          {renderTooltip(t.tools.redo.name, t.tools.redo.desc)}
-        </button>
-      </div>
+      {showUndoRedo && (
+        <div className="kairo-toolbar-card">
+          <button
+            type="button"
+            className="kairo-tool-btn"
+            onClick={onUndo}
+            aria-label={t.tools.undo.name}
+          >
+            <UndoToolIcon size={24} />
+            {renderTooltip(t.tools.undo.name)}
+          </button>
+          <button
+            type="button"
+            className="kairo-tool-btn"
+            onClick={onRedo}
+            aria-label={t.tools.redo.name}
+          >
+            <RedoToolIcon size={24} />
+            {renderTooltip(t.tools.redo.name)}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

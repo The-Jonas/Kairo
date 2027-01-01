@@ -1,12 +1,16 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Crop,
   Download,
   FlipHorizontal2,
+  Image as ImageIcon,
   ImageUp,
   Info,
+  Link2,
+  Loader2,
   Maximize2,
   MessageSquare,
+  Presentation,
 } from "lucide-react";
 import type { ToolbarCtx } from "./buildToolbarCtx";
 
@@ -14,18 +18,129 @@ export const ImageControls: React.FC<{ ctx: ToolbarCtx }> = ({ ctx }) => {
   const {
     t,
     api,
+    allElements,
     onStartCropImage,
     onAddCommentAt,
     openPopover,
+    setOpenPopover,
     naturalDims,
     replaceImgInputRef,
     primaryImage,
     handleDownloadImage,
     handleReplaceImageFile,
+    replaceImageFromBlob,
+    replaceImageFromExistingFileId,
     handleFlipImageHorizontal,
     handleResetImageOriginalSize,
     handleOpenImageInfo,
   } = ctx;
+
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [replaceSubMode, setReplaceSubMode] = useState<"none" | "board" | "url">("none");
+  const [urlInput, setUrlInput] = useState("");
+  const [urlLoading, setUrlLoading] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
+
+  const isReplaceOpen = openPopover === "imageReplace";
+
+  // Reset sub-state whenever the popover closes
+  useEffect(() => {
+    if (!isReplaceOpen) {
+      setIsDragOver(false);
+      setReplaceSubMode("none");
+      setUrlInput("");
+      setUrlLoading(false);
+      setUrlError(null);
+    }
+  }, [isReplaceOpen]);
+
+  // Capture-phase Ctrl+V paste handler while Replace Image popover is open
+  useEffect(() => {
+    if (!isReplaceOpen || !primaryImage) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            e.stopPropagation();
+            replaceImageFromBlob(blob);
+            setOpenPopover(null);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener("paste", onPaste, true);
+    return () => window.removeEventListener("paste", onPaste, true);
+  }, [isReplaceOpen, primaryImage, replaceImageFromBlob, setOpenPopover]);
+
+  const handleLoadFromUrl = async (rawUrl: string) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return;
+    setUrlLoading(true);
+    setUrlError(null);
+    try {
+      const res = await fetch(trimmed);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      if (!blob.type.startsWith("image/")) {
+        throw new Error("Not an image");
+      }
+      replaceImageFromBlob(blob);
+      setOpenPopover(null);
+    } catch {
+      setUrlError(t.imageTools.replaceUrlError);
+    } finally {
+      setUrlLoading(false);
+    }
+  };
+
+  const handleDropZoneDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      const imgFile = Array.from(files).find((f) => f.type.startsWith("image/"));
+      if (imgFile) {
+        replaceImageFromBlob(imgFile);
+        setOpenPopover(null);
+        return;
+      }
+    }
+    const uri = e.dataTransfer?.getData("text/uri-list") || e.dataTransfer?.getData("text/plain");
+    if (uri && /^https?:\/\//i.test(uri.trim())) {
+      setReplaceSubMode("url");
+      setUrlInput(uri.trim());
+      void handleLoadFromUrl(uri.trim());
+    }
+  };
+
+  // Unique board images available for "Replace from board"
+  const boardImages = React.useMemo(() => {
+    if (!isReplaceOpen || !primaryImage) return [];
+    const filesMap = api.getFiles();
+    const seenFileIds = new Set<string>();
+    const list: Array<{ id: string; fileId: string; dataURL: string }> = [];
+    for (const el of allElements) {
+      if (el.isDeleted || el.type !== "image" || el.id === primaryImage.id || !el.fileId) {
+        continue;
+      }
+      const cd = (el as { customData?: { kairoNote?: string } }).customData;
+      if (cd?.kairoNote) continue;
+      if (seenFileIds.has(el.fileId)) continue;
+      const f = filesMap[el.fileId];
+      if (!f?.dataURL) continue;
+      seenFileIds.add(el.fileId);
+      list.push({ id: el.id, fileId: el.fileId, dataURL: f.dataURL });
+    }
+    return list;
+  }, [isReplaceOpen, primaryImage, allElements, api]);
+
   return (
     <>
       {/* Image Controls (Replace, Download, Crop/Mask, Flip, Comment, Original Size, Info) */}
@@ -36,16 +151,142 @@ export const ImageControls: React.FC<{ ctx: ToolbarCtx }> = ({ ctx }) => {
             type="file"
             accept="image/*"
             style={{ display: "none" }}
-            onChange={handleReplaceImageFile}
+            onChange={(e) => {
+              handleReplaceImageFile(e);
+              setOpenPopover(null);
+            }}
           />
-          <button
-            type="button"
-            className="kairo-et-btn"
-            onClick={() => replaceImgInputRef.current?.click()}
-            title={t.imageTools.replace}
-          >
-            <ImageUp size={15} />
-          </button>
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              className={`kairo-et-btn ${isReplaceOpen ? "active" : ""}`}
+              onClick={() => setOpenPopover(isReplaceOpen ? null : "imageReplace")}
+              title={t.imageTools.replace}
+            >
+              <ImageUp size={15} />
+            </button>
+            {isReplaceOpen && (
+              <div
+                className="kairo-et-popover kairo-img-replace-pop"
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <div
+                  className={`kairo-img-dropzone ${isDragOver ? "drag-over" : ""}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isDragOver) setIsDragOver(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDragOver(false);
+                  }}
+                  onDrop={handleDropZoneDrop}
+                  onClick={() => replaceImgInputRef.current?.click()}
+                >
+                  <ImageIcon size={22} className="kairo-img-dropzone-icon" />
+                  <div className="kairo-img-dropzone-text">
+                    {t.imageTools.replaceDropPrefix}{" "}
+                    <span className="kairo-img-dropzone-link">
+                      {t.imageTools.replaceSelectFile}
+                    </span>
+                  </div>
+                  <div className="kairo-img-dropzone-hint">
+                    {t.imageTools.replacePasteHint}
+                  </div>
+                </div>
+
+                <div className="kairo-img-replace-actions">
+                  <button
+                    type="button"
+                    className={`kairo-img-replace-action ${replaceSubMode === "board" ? "active" : ""}`}
+                    onClick={() =>
+                      setReplaceSubMode(replaceSubMode === "board" ? "none" : "board")
+                    }
+                  >
+                    <Presentation size={16} />
+                    <span>{t.imageTools.replaceFromBoard}</span>
+                  </button>
+
+                  {replaceSubMode === "board" && (
+                    <div className="kairo-img-replace-subpanel">
+                      {boardImages.length === 0 ? (
+                        <div className="kairo-img-replace-empty">
+                          {t.imageTools.replaceNoBoardImages}
+                        </div>
+                      ) : (
+                        <div className="kairo-img-board-grid">
+                          {boardImages.map((img) => (
+                            <button
+                              key={img.id}
+                              type="button"
+                              className="kairo-img-board-thumb"
+                              onClick={() => {
+                                replaceImageFromExistingFileId(img.fileId);
+                                setOpenPopover(null);
+                              }}
+                            >
+                              <img src={img.dataURL} alt="" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className={`kairo-img-replace-action ${replaceSubMode === "url" ? "active" : ""}`}
+                    onClick={() => {
+                      setUrlError(null);
+                      setReplaceSubMode(replaceSubMode === "url" ? "none" : "url");
+                    }}
+                  >
+                    <Link2 size={16} />
+                    <span>{t.imageTools.replaceFromUrl}</span>
+                  </button>
+
+                  {replaceSubMode === "url" && (
+                    <form
+                      className="kairo-img-replace-subpanel"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleLoadFromUrl(urlInput);
+                      }}
+                    >
+                      <div className="kairo-img-url-row">
+                        <input
+                          type="url"
+                          className="kairo-img-url-input"
+                          placeholder={t.imageTools.replaceUrlPlaceholder}
+                          value={urlInput}
+                          onChange={(e) => {
+                            setUrlInput(e.target.value);
+                            if (urlError) setUrlError(null);
+                          }}
+                          autoFocus
+                          required
+                        />
+                        <button
+                          type="submit"
+                          className="kairo-img-url-submit"
+                          disabled={urlLoading || !urlInput.trim()}
+                        >
+                          {urlLoading ? (
+                            <Loader2 size={14} className="kairo-spin" />
+                          ) : (
+                            t.imageTools.replaceUrlApply
+                          )}
+                        </button>
+                      </div>
+                      {urlError && <div className="kairo-img-url-error">{urlError}</div>}
+                    </form>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className="kairo-et-btn"

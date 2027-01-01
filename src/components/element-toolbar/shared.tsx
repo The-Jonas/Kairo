@@ -242,7 +242,7 @@ export interface ElementToolbarProps {
 export type OpenPopover =
   | "convert" | "arrowStart" | "arrowEnd" | "lineType" | "textFontSize" | "textColor" | "textAlign"
   | "textLists" | "textLineHeight" | "textHighlight" | "textBorder" | "strokeColor"
-  | "fillColor" | "imageInfo" | "more" | null;
+  | "fillColor" | "imageReplace" | "imageInfo" | "more" | null;
 
 export interface ToolbarUi {
   openPopover: OpenPopover;

@@ -383,8 +383,29 @@ export const BoardsDrawer: React.FC<BoardsDrawerProps> = ({
                           startRename(board);
                         }}
                         title={board.name || t.untitledBoard}
+                        style={{ display: "flex", alignItems: "center", gap: 6 }}
                       >
-                        {board.name || t.untitledBoard}
+                        {board.icon &&
+                          (board.icon.startsWith("data:image/") ? (
+                            <img
+                              src={board.icon}
+                              alt=""
+                              style={{
+                                width: 18,
+                                height: 18,
+                                borderRadius: 4,
+                                objectFit: "cover",
+                                flexShrink: 0,
+                              }}
+                            />
+                          ) : (
+                            <span style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>
+                              {board.icon}
+                            </span>
+                          ))}
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {board.name || t.untitledBoard}
+                        </span>
                       </div>
                     )}
                     {isActive && !isRenaming && (

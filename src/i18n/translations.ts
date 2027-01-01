@@ -13,8 +13,22 @@ export interface TranslationDictionary {
     exportPdf: string;
     exportPng: string;
     backgroundColor: string;
+    boardTheme: string;
+    themeSection: string;
+    followSystemTheme: string;
+    bgColorsSection: string;
     customColor: string;
     history: string;
+    mainMenu: string;
+    chooseIcon: string;
+    iconEmojiTab: string;
+    iconImageTab: string;
+    searchEmoji: string;
+    recentEmojis: string;
+    captureFromBoard: string;
+    captureHint: string;
+    uploadIcon: string;
+    removeIcon: string;
     bgColors: {
       white: string;
       lightGray: string;
@@ -33,6 +47,19 @@ export interface TranslationDictionary {
     gridNone: string;
     gridLines: string;
     gridDots: string;
+    snapToGrid: string;
+    showComments: string;
+    objectDimensions: string;
+    undoRedoControls: string;
+    showConnectors: string;
+    fullscreenMode: string;
+    exitFullscreen: string;
+    mouseOrTrackpad: string;
+    inputAuto: string;
+    inputMouse: string;
+    inputTrackpad: string;
+    alignObjects: string;
+    appearance: string;
     toolbarPosition: string;
     toolbarSize: string;
     posLeft: string;
@@ -149,6 +176,15 @@ export interface TranslationDictionary {
     presetPortrait: string;
     presetLandscape: string;
     presetWide: string;
+    replaceDropPrefix: string;
+    replaceSelectFile: string;
+    replacePasteHint: string;
+    replaceFromBoard: string;
+    replaceFromUrl: string;
+    replaceUrlPlaceholder: string;
+    replaceUrlApply: string;
+    replaceUrlError: string;
+    replaceNoBoardImages: string;
   };
   tools: {
     select: { name: string; desc: string };
@@ -476,8 +512,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       exportPdf: "Exportar em PDF",
       exportPng: "Exportar em PNG",
       backgroundColor: "Cor de fundo",
+      boardTheme: "Tema do board",
+      themeSection: "Tema",
+      followSystemTheme: "Segue o modo claro ou escuro",
+      bgColorsSection: "Cores de fundo",
       customColor: "Cor personalizada",
       history: "Histórico",
+      mainMenu: "Menu principal",
+      chooseIcon: "Escolha um ícone",
+      iconEmojiTab: "Emoji",
+      iconImageTab: "Imagem",
+      searchEmoji: "Pesquisar emoji...",
+      recentEmojis: "Recentes",
+      captureFromBoard: "Capturar área do board",
+      captureHint: "Arraste sobre o quadro para capturar o ícone • Esc para cancelar",
+      uploadIcon: "Enviar imagem",
+      removeIcon: "Remover ícone",
       bgColors: {
         white: "Branco",
         lightGray: "Cinza-claro (Padrão)",
@@ -496,6 +546,19 @@ export const translations: Record<Language, TranslationDictionary> = {
       gridNone: "Sem grade",
       gridLines: "Grade com linhas",
       gridDots: "Grade com pontos",
+      snapToGrid: "Ajustar à grade",
+      showComments: "Comentários no board",
+      objectDimensions: "Dimensões do objeto",
+      undoRedoControls: "Controles desfazer/refazer",
+      showConnectors: "Conectores de fluxos",
+      fullscreenMode: "Modo de tela inteira",
+      exitFullscreen: "Sair da tela inteira",
+      mouseOrTrackpad: "Mouse ou trackpad",
+      inputAuto: "Detecção automática",
+      inputMouse: "Mouse",
+      inputTrackpad: "Trackpad",
+      alignObjects: "Alinhar objetos",
+      appearance: "Aparência",
       toolbarPosition: "Posição da barra",
       toolbarSize: "Tamanho da barra",
       posLeft: "Esquerda",
@@ -612,6 +675,15 @@ export const translations: Record<Language, TranslationDictionary> = {
       presetPortrait: "Retrato 3:4",
       presetLandscape: "Paisagem 4:3",
       presetWide: "Widescreen 16:9",
+      replaceDropPrefix: "Solte uma imagem ou",
+      replaceSelectFile: "selecione um arquivo",
+      replacePasteHint: "ou cole com Ctrl+V",
+      replaceFromBoard: "Substituir a partir do board",
+      replaceFromUrl: "Carregar via URL",
+      replaceUrlPlaceholder: "https://exemplo.com/imagem.png",
+      replaceUrlApply: "Substituir",
+      replaceUrlError: "Não foi possível carregar essa URL (verifique o link ou CORS).",
+      replaceNoBoardImages: "Nenhuma outra imagem neste board.",
     },
     tools: {
       select: {
@@ -976,8 +1048,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       exportPdf: "Export as PDF",
       exportPng: "Export as PNG",
       backgroundColor: "Background color",
+      boardTheme: "Board theme",
+      themeSection: "Theme",
+      followSystemTheme: "Follow light or dark mode",
+      bgColorsSection: "Background colors",
       customColor: "Custom color",
       history: "History",
+      mainMenu: "Main menu",
+      chooseIcon: "Choose an icon",
+      iconEmojiTab: "Emoji",
+      iconImageTab: "Image",
+      searchEmoji: "Search emoji...",
+      recentEmojis: "Recent",
+      captureFromBoard: "Capture area from board",
+      captureHint: "Drag over the board to capture an icon • Esc to cancel",
+      uploadIcon: "Upload image",
+      removeIcon: "Remove icon",
       bgColors: {
         white: "White",
         lightGray: "Light gray (Default)",
@@ -996,6 +1082,19 @@ export const translations: Record<Language, TranslationDictionary> = {
       gridNone: "No grid",
       gridLines: "Line grid",
       gridDots: "Dot grid",
+      snapToGrid: "Snap to grid",
+      showComments: "Comments on board",
+      objectDimensions: "Object dimensions",
+      undoRedoControls: "Undo/redo controls",
+      showConnectors: "Flow connectors",
+      fullscreenMode: "Fullscreen mode",
+      exitFullscreen: "Exit fullscreen",
+      mouseOrTrackpad: "Mouse or trackpad",
+      inputAuto: "Auto-detect",
+      inputMouse: "Mouse",
+      inputTrackpad: "Trackpad",
+      alignObjects: "Align objects",
+      appearance: "Appearance",
       toolbarPosition: "Toolbar position",
       toolbarSize: "Toolbar size",
       posLeft: "Left",
@@ -1112,6 +1211,15 @@ export const translations: Record<Language, TranslationDictionary> = {
       presetPortrait: "Portrait 3:4",
       presetLandscape: "Landscape 4:3",
       presetWide: "Widescreen 16:9",
+      replaceDropPrefix: "Drop an image or",
+      replaceSelectFile: "select a file",
+      replacePasteHint: "or paste with Ctrl+V",
+      replaceFromBoard: "Replace from board",
+      replaceFromUrl: "Upload via URL",
+      replaceUrlPlaceholder: "https://example.com/image.png",
+      replaceUrlApply: "Replace",
+      replaceUrlError: "Could not load this URL (check the link or CORS).",
+      replaceNoBoardImages: "No other images on this board.",
     },
     tools: {
       select: {

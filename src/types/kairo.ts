@@ -90,6 +90,8 @@ export interface KairoBoardFile {
   format: "kairo";
   version: 1;
   name: string;
+  /** Optional board icon: an emoji string (e.g. "🎮") or a cropped image data URL */
+  icon?: string;
   updatedAt: string;
   gridStyle: GridStyle;
   backgroundColor: string;
@@ -132,6 +134,8 @@ export interface KairoCustomTemplate {
   scene: KairoBoardFile["scene"];
 }
 
+export type InputNavigationMode = "auto" | "mouse" | "trackpad";
+
 export interface KairoPreferences {
   language: Language;
   toolbarPosition: ToolbarPosition;
@@ -142,4 +146,11 @@ export interface KairoPreferences {
   showToolDescriptions: boolean;
   uiTheme: UiTheme;
   drawSlots: DrawSlotsConfig;
+  snapToGrid?: boolean;
+  showComments?: boolean;
+  showObjectDimensions?: boolean;
+  showUndoRedo?: boolean;
+  showConnectors?: boolean;
+  alignObjects?: boolean;
+  inputMode?: InputNavigationMode;
 }

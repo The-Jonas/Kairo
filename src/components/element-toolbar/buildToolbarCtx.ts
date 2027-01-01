@@ -475,29 +475,74 @@ export function buildToolbarCtx(props: ElementToolbarProps, ui: ToolbarUi) {
     document.body.removeChild(a);
   };
 
-  const handleReplaceImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || !primaryImage) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataURL = reader.result as string;
-      const newFileId = `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      api.addFiles([
-        {
-          id: newFileId as never,
-          dataURL: dataURL as never,
-          mimeType: (file.type || "image/png") as never,
-          created: Date.now(),
-        },
-      ]);
-      const targetSet = new Set([primaryImage.id]);
-      updateTargetElements(targetSet, (el) => ({
+  const replaceImageWithDataUrl = (dataURL: string, mimeType = "image/png") => {
+    if (!primaryImage) return;
+    const newFileId = `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    api.addFiles([
+      {
+        id: newFileId as never,
+        dataURL: dataURL as never,
+        mimeType: mimeType as never,
+        created: Date.now(),
+      },
+    ]);
+    const targetId = primaryImage.id;
+    const origW = primaryImage.width;
+    const origH = primaryImage.height;
+    const cx = primaryImage.x + origW / 2;
+    const cy = primaryImage.y + origH / 2;
+
+    const img = new Image();
+    img.onload = () => {
+      const ratio = img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : origW / Math.max(1, origH);
+      const nextW = origW;
+      const nextH = Math.max(24, Math.round(nextW / Math.max(0.05, ratio)));
+      updateTargetElements(new Set([targetId]), (el) => ({
+        ...el,
+        fileId: newFileId,
+        width: nextW,
+        height: nextH,
+        x: cx - nextW / 2,
+        y: cy - nextH / 2,
+      }));
+    };
+    img.onerror = () => {
+      updateTargetElements(new Set([targetId]), (el) => ({
         ...el,
         fileId: newFileId,
       }));
     };
-    reader.readAsDataURL(file);
+    img.src = dataURL;
+    setOpenPopover(null);
+  };
+
+  const replaceImageFromBlob = (blob: Blob) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      replaceImageWithDataUrl(reader.result as string, blob.type || "image/png");
+    };
+    reader.readAsDataURL(blob);
+  };
+
+  const replaceImageFromExistingFileId = (fileId: string) => {
+    if (!primaryImage) return;
+    const existing = api.getFiles()[fileId];
+    if (existing?.dataURL) {
+      replaceImageWithDataUrl(existing.dataURL, existing.mimeType || "image/png");
+      return;
+    }
+    updateTargetElements(new Set([primaryImage.id]), (el) => ({
+      ...el,
+      fileId,
+    }));
+    setOpenPopover(null);
+  };
+
+  const handleReplaceImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !primaryImage) return;
+    replaceImageFromBlob(file);
   };
 
   const handleFlipImageHorizontal = () => {
@@ -844,6 +889,9 @@ export function buildToolbarCtx(props: ElementToolbarProps, ui: ToolbarUi) {
     handleEditLink,
     handleDownloadImage,
     handleReplaceImageFile,
+    replaceImageFromBlob,
+    replaceImageWithDataUrl,
+    replaceImageFromExistingFileId,
     handleFlipImageHorizontal,
     handleResetImageOriginalSize,
     handleOpenImageInfo,
